@@ -104,6 +104,13 @@ registers:
     maskType: DigitalOutputs
     defaultValue: 255
     description: Specifies the digital output lines whose pulse trains report the start of each pulse on DigitalOutputSet.
+  HelloWorld:
+    address: 47
+    type: U8
+    length: 12
+    access: Read
+    interfaceType: string
+    description: Returns the fixed ASCII text "hello, world" when read.
 bitMasks:
   DigitalInputs:
     description: Specifies the state of port digital input lines.

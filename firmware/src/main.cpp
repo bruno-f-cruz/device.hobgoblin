@@ -95,6 +95,9 @@ struct app_regs_t
     volatile uint16_t analog_data[3];
     volatile uint32_t pulse_train[pulse_train_count][3];
     volatile uint8_t pulse_event_enable;
+    volatile uint8_t hello_world[12] = {
+        'h', 'e', 'l', 'l', 'o', ',', ' ', 'w', 'o', 'r', 'l', 'd'
+    };
 } app_regs;
 
 // Never blocks, so it is safe to call from interrupts; drops the event if full.
@@ -472,7 +475,9 @@ RegSpec app_reg_specs[]
     RegSpec::U32Array(&app_regs.pulse_train[7], 3,
         HarpCore::read_reg_generic, write_pulse_train),
     RegSpec::U8(&app_regs.pulse_event_enable,
-        HarpCore::read_reg_generic, write_pulse_event_enable)
+        HarpCore::read_reg_generic, write_pulse_event_enable),
+    RegSpec::U8Array(&app_regs.hello_world, 12,
+        HarpCore::read_reg_generic, HarpCore::write_reg_error)
 };
 
 const size_t app_reg_count = sizeof(app_reg_specs) / sizeof(RegSpec);
