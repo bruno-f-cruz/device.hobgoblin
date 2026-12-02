@@ -32,6 +32,7 @@ dependencies = [
     "harp-protocol>=0.5",
     "harp-device>=0.5",
     "numpy>=1.24",
+    "harp>=0.5.0",
 ]
 
 [project.urls]
