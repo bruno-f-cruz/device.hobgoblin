@@ -9,7 +9,7 @@ Use stable Rust and an authorized private `rust-core` checkout alongside `device
 From this directory, select the tested core revision and build:
 
 ```sh
-git -C ../../../rust-core checkout 963da27e3379545eeccfbfcb1700ec872a7ada6f
+git -C ../../../rust-core checkout "$(cat rust-core.rev)"
 rustup target add thumbv6m-none-eabi thumbv8m.main-none-eabihf
 cargo test --locked --lib
 cargo build --locked --release --target thumbv6m-none-eabi
@@ -17,6 +17,12 @@ cargo build --locked --release --target thumbv8m.main-none-eabihf --no-default-f
 ```
 
 Each target produces an ELF named `hobgoblin` in its release directory. Choose the matching target for a Pico or Pico 2. Use a debug probe or a compatible UF2 converter. Do not flash a running experiment.
+
+## Firmware CI
+
+The Hobgoblin Rust workflow builds the scope-marker image for Pico and Pico 2 on trusted branches of the fork. Set the `RUST_CORE_READ_TOKEN` Actions secret to a token with read-only Contents access to the private core. The workflow uses the revision in `rust-core.rev`. Run Cargo locally to inspect failures because build diagnostics can include private source excerpts.
+
+Firmware uploads require the `PUBLISH_RUST_UF2` Actions variable to be set to `true`. The fork is public, so enable it only when the binaries are ready to share. The workflow packages the two UF2 files and prints checksums even when uploads are disabled.
 
 ## Mock-generated API
 

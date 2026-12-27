@@ -1,0 +1,98 @@
+name: Hobgoblin Rust firmware
+
+on:
+  push:
+    branches: [main, feat/rust-firmware]
+    paths:
+      - .github/workflows/Harp.Hobgoblin.Rust.yml
+      - device.yml
+      - firmware/rust/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    # Only trusted branches of this fork may use the private checkout token.
+    if: >-
+      github.repository == 'bruno-f-cruz/device.hobgoblin' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/rust-firmware')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device.hobgoblin
+          persist-credentials: false
+
+      - name: Check private dependency configuration
+        id: core
+        env:
+          RUST_CORE_READ_TOKEN: ${{ secrets.RUST_CORE_READ_TOKEN }}
+        run: |
+          if [ -z "$RUST_CORE_READ_TOKEN" ]; then
+            echo "::error::Set the RUST_CORE_READ_TOKEN Actions secret with read-only Contents access to rust-core."
+            exit 1
+          fi
+          revision=$(cat device.hobgoblin/firmware/rust/rust-core.rev)
+          if ! [[ "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::rust-core.rev must contain a full Git commit ID."
+            exit 1
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: bruno-f-cruz/rust-core
+          ref: ${{ steps.core.outputs.revision }}
+          token: ${{ secrets.RUST_CORE_READ_TOKEN }}
+          path: rust-core
+          persist-credentials: false
+
+      - name: Build marker firmware
+        working-directory: device.hobgoblin/firmware/rust
+        run: |
+          rustup toolchain install stable --profile minimal --target thumbv6m-none-eabi,thumbv8m.main-none-eabihf
+          run_cargo() {
+            local label="$1"
+            shift
+            if ! cargo +stable "$@" > "$RUNNER_TEMP/$label.log" 2>&1; then
+              echo "::error::$label failed. Run the same Cargo command locally for diagnostics."
+              return 1
+            fi
+            echo "$label passed"
+          }
+
+          # Diagnostics from private crates can quote their source.
+          run_cargo host-tests test --locked --lib
+          run_cargo pico build --locked --release --target thumbv6m-none-eabi --features alignment-marker
+          run_cargo pico2 build --locked --release --target thumbv8m.main-none-eabihf --no-default-features --features rp2350,alignment-marker
+
+      - name: Package UF2 images
+        working-directory: device.hobgoblin/firmware/rust
+        run: |
+          archive="$RUNNER_TEMP/picotool.tgz"
+          curl -fsSL --retry 3 https://github.com/raspberrypi/pico-sdk-tools/releases/download/v2.3.1-0/picotool-2.3.1-x86_64-lin.tar.gz -o "$archive"
+          echo "878a1a1e7d8336b8be60300c7218f366d9790c0d3a211b181d6d172e80b1248e  $archive" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/picotool" images
+          tar xzf "$archive" -C "$RUNNER_TEMP/picotool"
+          tool=$(find "$RUNNER_TEMP/picotool" -type f -name picotool -print -quit)
+
+          pico=target/thumbv6m-none-eabi/release/hobgoblin
+          pico2=target/thumbv8m.main-none-eabihf/release/hobgoblin
+          readelf -SW "$pico" | grep -E '[.]boot2 +PROGBITS +10000000'
+          readelf -SW "$pico2" | grep -E '[.]start_block +PROGBITS +10000'
+          "$tool" uf2 convert "$pico" -t elf images/hobgoblin-pico-marker.uf2 --family rp2040
+          "$tool" uf2 convert "$pico2" -t elf images/hobgoblin-pico2-marker.uf2 --family rp2350-arm-s
+          cd images
+          sha256sum *.uf2 > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        if: vars.PUBLISH_RUST_UF2 == 'true'
+        with:
+          name: hobgoblin-alignment-marker
+          path: device.hobgoblin/firmware/rust/images/
+          if-no-files-found: error
+          retention-days: 14
