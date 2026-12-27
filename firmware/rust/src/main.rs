@@ -1,5 +1,7 @@
 #![no_std]
 #![no_main]
+// RTIC 2.2 generates unsafe bodies inside unsafe functions from this macro.
+#![allow(unsafe_op_in_unsafe_fn)]
 use panic_halt as _;
 
 #[cfg(feature = "rp2040")]
@@ -29,11 +31,13 @@ macro_rules! firmware {
                 fn with<R>(&mut self, f: impl FnOnce(&mut Device<Hobgoblin>) -> R) -> R { self.0.lock(f) }
             }
             #[shared]
-            struct Shared { device: Device<Hobgoblin>, pins: Pins, inputs: Inputs }
+            struct Shared { device: Device<Hobgoblin> }
             #[local]
-            struct Local { sync: SyncReceiver, usb: UsbTransport<'static>, alarm: $alarm0, usb_alarm: $alarm1, adc: Adc }
+            struct Local { sync: SyncReceiver, usb: UsbTransport<'static>, alarm: $alarm0, usb_alarm: $alarm1, adc: Adc, pins: Pins, inputs: Inputs }
             #[init]
             fn init(cx: init::Context) -> (Shared, Local) {
+                // SAFETY: RTIC init runs once on core 0 with interrupts masked.
+                unsafe { harp_rp::init_runtime() };
                 let mut p = cx.device;
                 let mut watchdog = hal::Watchdog::new(p.WATCHDOG);
                 let clocks = hal::clocks::init_clocks_and_plls(12_000_000, p.XOSC, p.CLOCKS, p.PLL_SYS, p.PLL_USB, &mut p.RESETS, &mut watchdog).ok().unwrap();
@@ -50,30 +54,35 @@ macro_rules! firmware {
                 let mut usb_alarm = timer.alarm_1().unwrap();
                 usb_alarm.schedule(200.micros()).unwrap();
                 usb_alarm.enable_interrupt();
-                (Shared { device: Device::new(harp_rp::now_us()), pins, inputs }, Local { sync, usb, alarm, usb_alarm, adc })
+                let now = harp_rp::now_us();
+                let mut device = Device::new(now);
+                device.service(now, |app, events| app.capture_inputs(events, inputs.inputs()));
+                (Shared { device }, Local { sync, usb, alarm, usb_alarm, adc, pins, inputs })
             }
             #[task(binds = UART1_IRQ, priority = 4, local = [sync])]
             fn clock_interrupt(cx: clock_interrupt::Context) { cx.local.sync.on_interrupt(); }
-            #[task(binds = IO_IRQ_BANK0, priority = 3, shared = [device, inputs])]
+            #[task(binds = IO_IRQ_BANK0, priority = 3, shared = [device], local = [inputs])]
             fn input_interrupt(mut cx: input_interrupt::Context) {
-                let levels = cx.shared.inputs.lock(|pins| { let levels = pins.inputs(); pins.clear_edges(); levels });
+                cx.local.inputs.clear_edges();
+                let levels = cx.local.inputs.inputs();
                 cx.shared.device.lock(|device| {
                     let now = harp_rp::synchronize_now(device);
-                    let captured = device.capture(now);
-                    device.service(now, |app, events| app.capture_inputs(&mut events.at(captured), levels));
+                    device.service(now, |app, events| app.capture_inputs(events, levels));
                 });
             }
-            #[task(binds = $timer_irq, priority = 2, local = [alarm, adc], shared = [device, pins, inputs])]
+            #[task(binds = $timer_irq, priority = 2, local = [alarm, adc, pins], shared = [device])]
             fn service_timer(mut cx: service_timer::Context) {
                 cx.local.alarm.clear_interrupt();
-                let inputs = cx.shared.inputs.lock(|pins| pins.inputs());
                 let (outputs, sample_due) = cx.shared.device.lock(|device| {
                     let now = harp_rp::synchronize_now(device);
-                    device.service(now, |app, events| { let sample_due = app.service_io(events, inputs); (OutputLevels::from_outputs(&app.outputs), sample_due) })
+                    device.service(now, |app, events| { let sample_due = app.service_io(events); (OutputLevels::from_outputs(&app.outputs), sample_due) })
                 });
-                cx.shared.pins.lock(|pins| pins.drive(outputs));
+                cx.local.pins.drive(outputs);
                 if sample_due {
-                    let captured = cx.shared.device.lock(|device| device.capture(harp_rp::now_us()));
+                    let captured = cx.shared.device.lock(|device| {
+                        let now = harp_rp::synchronize_now(device);
+                        device.capture(now)
+                    });
                     let samples = cx.local.adc.sample();
                     cx.shared.device.lock(|device| {
                         let now = harp_rp::synchronize_now(device);

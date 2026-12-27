@@ -46,7 +46,6 @@ impl DeviceHandlers for Hobgoblin {
     }
 
     fn mode_changed(&mut self, active: bool, now_us: u64) {
-        self.inputs = None;
         self.sampling =
             active.then(|| Interval::new(now_us, 80_000, NonZeroU64::new(4_000).unwrap()));
         if !active {
@@ -66,15 +65,14 @@ impl DeviceHandlers for Hobgoblin {
 
 impl Hobgoblin {
     /// Record an input bank snapshot at the interrupt capture timestamp.
-    /// The first snapshot after entering Active establishes a baseline.
+    /// The baseline is tracked in Standby so the first Active edge is reported.
     pub fn capture_inputs<const N: usize>(
         &mut self,
         events: &mut Events<'_, Notification, N>,
         inputs: u8,
     ) {
-        if self.sampling.is_some()
-            && self.inputs.replace(inputs).is_some_and(|last| last != inputs)
-        {
+        let changed = self.inputs.replace(inputs).is_some_and(|last| last != inputs);
+        if self.sampling.is_some() && changed {
             let _ = events.digital_input_state(inputs);
         }
     }
@@ -86,17 +84,17 @@ impl Hobgoblin {
         inputs: u8,
         adc: impl FnOnce() -> [u16; 3],
     ) {
-        if self.service_io(events, inputs) {
+        self.capture_inputs(events, inputs);
+        if self.service_io(events) {
             let _ = events.analog_data(adc());
         }
     }
 
-    /// Service outputs and the sampled input levels. Returns true when ADC
+    /// Service outputs. Returns true when ADC
     /// acquisition is due, so the caller can sample outside the device lock.
     pub fn service_io<const N: usize>(
         &mut self,
         events: &mut Events<'_, Notification, N>,
-        inputs: u8,
     ) -> bool {
         let now = events.now_us();
         self.outputs.update(now, |index, _| {
@@ -111,10 +109,6 @@ impl Hobgoblin {
         let Some(sampling) = &mut self.sampling else {
             return false;
         };
-        let changed = self.inputs.replace(inputs).is_some_and(|last| last != inputs);
-        if changed {
-            let _ = events.digital_input_state(inputs);
-        }
         sampling.poll(now)
     }
 }

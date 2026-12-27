@@ -1,4 +1,4 @@
-use embedded_hal::digital::OutputPin;
+use embedded_hal::{digital::OutputPin, pwm::SetDutyCycle};
 use harp_rp::hal::{self, gpio::{DynPinId, FunctionSioInput, FunctionSioOutput, Pin, PullDown, PullNone, Interrupt}, pac};
 use crate::pulse::Outputs;
 
@@ -7,6 +7,9 @@ type Output = Pin<DynPinId, FunctionSioOutput, PullNone>;
 
 pub struct Pins {
     outputs: [Output; 5],
+    pwm1: hal::pwm::Slice<hal::pwm::Pwm1, hal::pwm::FreeRunning>,
+    pwm2: hal::pwm::Slice<hal::pwm::Pwm2, hal::pwm::FreeRunning>,
+    pwm3: hal::pwm::Slice<hal::pwm::Pwm3, hal::pwm::FreeRunning>,
     clock_hz: u32,
     waveforms: [Waveform; 3],
 }
@@ -19,15 +22,15 @@ impl Pins {
             input.set_interrupt_enabled(Interrupt::EdgeHigh, true);
         }
         let outputs = [pins.gpio15.into_push_pull_output().into_pull_type().into_dyn_pin(), pins.gpio16.into_push_pull_output().into_pull_type().into_dyn_pin(), pins.gpio17.into_push_pull_output().into_pull_type().into_dyn_pin(), pins.gpio19.into_push_pull_output().into_pull_type().into_dyn_pin(), pins.gpio21.into_push_pull_output().into_pull_type().into_dyn_pin()];
-        let _ = pins.gpio18.into_function::<hal::gpio::FunctionPwm>();
-        let _ = pins.gpio20.into_function::<hal::gpio::FunctionPwm>();
-        let _ = pins.gpio22.into_function::<hal::gpio::FunctionPwm>();
-        let _ = hal::adc::AdcPin::new(pins.gpio26).unwrap();
-        let _ = hal::adc::AdcPin::new(pins.gpio27).unwrap();
-        let _ = hal::adc::AdcPin::new(pins.gpio28).unwrap();
+        let adc0 = hal::adc::AdcPin::new(pins.gpio26).unwrap();
+        let adc1 = hal::adc::AdcPin::new(pins.gpio27).unwrap();
+        let adc2 = hal::adc::AdcPin::new(pins.gpio28).unwrap();
         let adc = hal::Adc::new(adc, resets);
-        let _ = hal::pwm::Slices::new(pwm, resets);
-        (Self { outputs, clock_hz, waveforms: [Waveform::Level(false); 3] }, pins.gpio5, Adc(adc), Inputs(inputs))
+        let mut slices = hal::pwm::Slices::new(pwm, resets);
+        slices.pwm1.channel_a.output_to(pins.gpio18);
+        slices.pwm2.channel_a.output_to(pins.gpio20);
+        slices.pwm3.channel_a.output_to(pins.gpio22);
+        (Self { outputs, pwm1: slices.pwm1, pwm2: slices.pwm2, pwm3: slices.pwm3, clock_hz, waveforms: [Waveform::Level(false); 3] }, pins.gpio5, Adc(adc, adc0, adc1, adc2), Inputs(inputs))
     }
 
     pub fn drive(&mut self, levels: OutputLevels) {
@@ -47,16 +50,19 @@ impl Pins {
                     (top - 1, compare, (divider as u32) << 4)
                 }
             };
-            unsafe {
-                // Each PWM slice has CSR, DIV, CTR, CC and TOP registers.
-                let base = (pac::PWM::ptr() as *mut u32).add((index + 1) * 5);
-                core::ptr::write_volatile(base, 0);
-                core::ptr::write_volatile(base.add(1), div);
-                core::ptr::write_volatile(base.add(2), 0);
-                core::ptr::write_volatile(base.add(3), compare);
-                core::ptr::write_volatile(base.add(4), top);
-                core::ptr::write_volatile(base, 1);
+            macro_rules! configure {
+                ($slice:expr) => {{
+                    let slice = &mut $slice;
+                    slice.disable();
+                    slice.set_div_int((div >> 4) as u8);
+                    slice.set_div_frac(0);
+                    slice.set_top(top as u16);
+                    slice.set_counter(0);
+                    let _ = slice.channel_a.set_duty_cycle(compare as u16);
+                    slice.enable();
+                }};
             }
+            match index { 0 => configure!(self.pwm1), 1 => configure!(self.pwm2), _ => configure!(self.pwm3) }
         }
     }
 }
@@ -75,19 +81,16 @@ impl OutputLevels {
 enum Waveform { Level(bool), Train { width_us: u32, period_us: u32, generation: u32 } }
 
 /// Owns the ADC separately so conversion does not block GPIO interrupt access.
-pub struct Adc(hal::Adc);
+pub struct Adc(
+    hal::Adc,
+    hal::adc::AdcPin<Pin<hal::gpio::bank0::Gpio26, hal::gpio::FunctionNull, PullDown>>,
+    hal::adc::AdcPin<Pin<hal::gpio::bank0::Gpio27, hal::gpio::FunctionNull, PullDown>>,
+    hal::adc::AdcPin<Pin<hal::gpio::bank0::Gpio28, hal::gpio::FunctionNull, PullDown>>,
+);
 impl Adc {
     pub fn sample(&mut self) -> [u16; 3] {
-        let base = pac::ADC::ptr() as *mut u32;
-        core::array::from_fn(|channel| unsafe {
-            // ADC CS: select channel and start a conversion; READY marks completion.
-            let cs = core::ptr::read_volatile(base);
-            core::ptr::write_volatile(base, (cs & !(7 << 12)) | ((channel as u32) << 12) | (1 << 2));
-            while core::ptr::read_volatile(base) & (1 << 8) == 0 {}
-            core::ptr::read_volatile(base.add(1)) as u16 & 0x0fff
-        })
+        [self.0.read(&mut self.1).unwrap_or(0), self.0.read(&mut self.2).unwrap_or(0), self.0.read(&mut self.3).unwrap_or(0)]
     }
-
 }
 
 /// Input pins retained separately from output and ADC ownership.
@@ -98,8 +101,8 @@ impl Inputs {
         [2, 3, 12, 13, 14].into_iter().enumerate().fold(0, |bits, (i, pin)| bits | ((((levels >> pin) & 1) as u8) << i))
     }
 
-    pub fn clear_edges(&self) {
-        for pin in &self.0 {
+    pub fn clear_edges(&mut self) {
+        for pin in &mut self.0 {
             pin.clear_interrupt(Interrupt::EdgeLow);
             pin.clear_interrupt(Interrupt::EdgeHigh);
         }

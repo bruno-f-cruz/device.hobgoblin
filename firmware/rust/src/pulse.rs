@@ -157,14 +157,6 @@ impl Outputs {
         rate
     }
 
-    /// Earliest software pulse transition, suitable for programming an alarm.
-    pub fn next_deadline(&self) -> Option<u64> {
-        self.trains.iter()
-            .filter(|train| train.running() && train.params[1] >= MIN_SOFTWARE_PERIOD)
-            .map(|train| train.edge_at)
-            .min()
-    }
-
     pub fn hardware(&self, index: usize) -> Option<[u32; 3]> {
         let train = self.trains.get(index)?;
         (train.running() && train.params[1] < MIN_SOFTWARE_PERIOD).then_some(train.params)
