@@ -47,18 +47,17 @@ impl DeviceHandlers for Hobgoblin {
 
     fn mode_changed(&mut self, active: bool, now_us: u64) {
         self.inputs = None;
-        self.sampling = active.then(|| {
-            Interval::new(now_us, 80_000, NonZeroU64::new(4_000).unwrap())
-        });
+        self.sampling =
+            active.then(|| Interval::new(now_us, 80_000, NonZeroU64::new(4_000).unwrap()));
         if !active {
             self.outputs = pulse::Outputs::new();
         }
     }
 
-    fn is_current(&self, message: &Notification) -> bool {
+    fn is_current(&self, message: &Notification, tag: u32) -> bool {
         match message {
-            Notification::PulseTrain(line, _, generation) => {
-                self.outputs.hardware_generation(*line as usize) == *generation
+            Notification::PulseTrain(line, _) => {
+                self.outputs.hardware_generation(*line as usize) == tag
             }
             _ => true,
         }
@@ -79,12 +78,18 @@ impl Hobgoblin {
         });
         while let Some((index, value)) = self.outputs.take_stop() {
             let generation = self.outputs.hardware_generation(index);
-            let _ = events.pulse_train(Output::ALL[index], value.into(), generation);
+            let _ = events
+                .tagged(generation)
+                .pulse_train(Output::ALL[index], value.into());
         }
         let Some(sampling) = &mut self.sampling else {
             return;
         };
-        if self.inputs.replace(inputs).is_some_and(|last| last != inputs) {
+        if self
+            .inputs
+            .replace(inputs)
+            .is_some_and(|last| last != inputs)
+        {
             let _ = events.digital_input_state(inputs);
         }
         if sampling.poll(now) {

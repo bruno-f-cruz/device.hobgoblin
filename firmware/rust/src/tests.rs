@@ -14,7 +14,9 @@ fn exchange<'a>(device: &'a mut Link, request: &[u8]) -> Frame<'a> {
 }
 
 fn tick(device: &mut Link, now: u64, inputs: u8) {
-    device.service(now, |app, events| app.service(events, inputs, || [1, 2, 4095]));
+    device.service(now, |app, events| {
+        app.service(events, inputs, || [1, 2, 4095])
+    });
 }
 
 fn event(device: &mut Link, address: u8) -> Frame<'_> {
@@ -113,7 +115,13 @@ fn delayed_delivery_preserves_capture_time_and_is_cancelled_by_disconnect() {
         assert!(events.digital_input_state(4).is_err());
     });
     assert_eq!(device.dropped_events(), 1);
-    assert_eq!(decode_prefix(device.next_event(32).unwrap()).unwrap().0.address, 32);
+    assert_eq!(
+        decode_prefix(device.next_event(32).unwrap())
+            .unwrap()
+            .0
+            .address,
+        32
+    );
     device.synchronize(100, 99);
     assert!(device.next_event(531).is_none());
     let frame = decode_prefix(device.next_event(532).unwrap()).unwrap().0;
@@ -122,10 +130,40 @@ fn delayed_delivery_preserves_capture_time_and_is_cancelled_by_disconnect() {
     assert_eq!(frame.timestamp.unwrap().seconds, 0);
     assert_eq!(frame.payload.as_bytes(), &[4, 0, 5, 0, 6, 0]);
 
-    device.service(600, |_, events| events.after(1).digital_input_state(1)).unwrap();
+    device
+        .service(600, |_, events| events.after(1).digital_input_state(1))
+        .unwrap();
     device.disconnect_at(601);
     for byte in [2, 5, 10, 255, 1, 1, 18] {
         device.receive(byte, 602);
     }
     assert!(device.next_event(603).is_none());
+}
+
+#[test]
+fn replacement_train_invalidates_a_pending_completion() {
+    let mut device = Link::new(0);
+    exchange(&mut device, &[2, 5, 10, 255, 1, 1]);
+    let start = [2, 16, 38, 255, 4, 100, 0, 0, 0, 232, 3, 0, 0, 1, 0, 0, 0];
+    exchange(&mut device, &start);
+    tick(&mut device, 0, 0);
+    tick(&mut device, 100, 0);
+    exchange(&mut device, &start);
+    assert_eq!(event(&mut device, 33).payload.as_bytes(), &[1]);
+    assert!(device.next_event(101).is_none());
+}
+
+#[test]
+fn captured_and_delayed_events_clear_on_standby() {
+    let mut device = Link::new(0);
+    exchange(&mut device, &[2, 5, 10, 255, 1, 1]);
+    let captured = device.capture(32);
+    device.service(96, |_, events| {
+        events.at(captured).digital_input_state(1).unwrap();
+        events.after(500).digital_input_state(2).unwrap();
+    });
+    assert_eq!(event(&mut device, 32).timestamp, Some(captured));
+    exchange(&mut device, &[2, 5, 10, 255, 1, 0]);
+    exchange(&mut device, &[2, 5, 10, 255, 1, 1]);
+    assert!(device.next_event(600).is_none());
 }

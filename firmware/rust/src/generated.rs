@@ -22,7 +22,11 @@ pub struct PulseTrain {
 
 impl From<[u32; 3]> for PulseTrain {
     fn from([width_us, period_us, count]: [u32; 3]) -> Self {
-        Self { width_us, period_us, count }
+        Self {
+            width_us,
+            period_us,
+            count,
+        }
     }
 }
 
@@ -35,13 +39,26 @@ impl From<PulseTrain> for [u32; 3] {
 #[derive(Clone, Copy)]
 #[repr(u8)]
 pub enum Output {
-    GP15, GP16, GP17, GP18, GP19, GP20, GP21, GP22,
+    GP15,
+    GP16,
+    GP17,
+    GP18,
+    GP19,
+    GP20,
+    GP21,
+    GP22,
 }
 
 impl Output {
     pub const ALL: [Self; 8] = [
-        Self::GP15, Self::GP16, Self::GP17, Self::GP18,
-        Self::GP19, Self::GP20, Self::GP21, Self::GP22,
+        Self::GP15,
+        Self::GP16,
+        Self::GP17,
+        Self::GP18,
+        Self::GP19,
+        Self::GP20,
+        Self::GP21,
+        Self::GP22,
     ];
 
     pub fn mask(self) -> u8 {
@@ -58,28 +75,43 @@ pub trait DeviceHandlers {
     fn pulse_train(&mut self, line: Output, value: PulseTrain, now_us: u64) -> bool;
     fn pulse_event_enable(&mut self, mask: u8) -> bool;
     fn mode_changed(&mut self, active: bool, now_us: u64);
-    fn is_current(&self, message: &Notification) -> bool;
+    fn is_current(&self, message: &Notification, tag: u32) -> bool;
 }
 
 pub enum Notification {
     DigitalInputState(u8),
     DigitalOutputSet(u8),
     AnalogData([u16; 3]),
-    // Generation is local correlation data and never appears on the wire.
-    PulseTrain(Output, PulseTrain, u32),
+    PulseTrain(Output, PulseTrain),
 }
 
 impl Message for Notification {
     fn encode(self, timestamp: Timestamp, output: &mut [u8]) -> Result<usize, Error> {
         match self {
-            Self::DigitalInputState(value) => Event { address: 32, timestamp, value }.encode(output),
-            Self::DigitalOutputSet(value) => Event { address: 33, timestamp, value }.encode(output),
-            Self::AnalogData(value) => Event { address: 37, timestamp, value }.encode(output),
-            Self::PulseTrain(line, train, _) => Event {
+            Self::DigitalInputState(value) => Event {
+                address: 32,
+                timestamp,
+                value,
+            }
+            .encode(output),
+            Self::DigitalOutputSet(value) => Event {
+                address: 33,
+                timestamp,
+                value,
+            }
+            .encode(output),
+            Self::AnalogData(value) => Event {
+                address: 37,
+                timestamp,
+                value,
+            }
+            .encode(output),
+            Self::PulseTrain(line, train) => Event {
                 address: 38 + line as u8,
                 timestamp,
                 value: <[u32; 3]>::from(train),
-            }.encode(output),
+            }
+            .encode(output),
         }
     }
 }
@@ -89,7 +121,7 @@ pub trait Publish {
     fn digital_input_state(&mut self, bits: u8) -> Result<(), SendError>;
     fn digital_output_set(&mut self, bits: u8) -> Result<(), SendError>;
     fn analog_data(&mut self, samples: [u16; 3]) -> Result<(), SendError>;
-    fn pulse_train(&mut self, line: Output, value: PulseTrain, generation: u32) -> Result<(), SendError>;
+    fn pulse_train(&mut self, line: Output, value: PulseTrain) -> Result<(), SendError>;
 }
 
 impl<const N: usize> Publish for Events<'_, Notification, N> {
@@ -105,8 +137,8 @@ impl<const N: usize> Publish for Events<'_, Notification, N> {
         self.send(Notification::AnalogData(samples))
     }
 
-    fn pulse_train(&mut self, line: Output, value: PulseTrain, generation: u32) -> Result<(), SendError> {
-        self.send(Notification::PulseTrain(line, value, generation))
+    fn pulse_train(&mut self, line: Output, value: PulseTrain) -> Result<(), SendError> {
+        self.send(Notification::PulseTrain(line, value))
     }
 }
 
@@ -189,7 +221,7 @@ impl Application for Hobgoblin {
         DeviceHandlers::mode_changed(self, active, now);
     }
 
-    fn is_current(&self, message: &Notification) -> bool {
-        DeviceHandlers::is_current(self, message)
+    fn is_current(&self, message: &Notification, tag: u32) -> bool {
+        DeviceHandlers::is_current(self, message, tag)
     }
 }
