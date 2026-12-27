@@ -4,11 +4,12 @@ Experimental firmware for hardware 1.0. The existing C++ build remains available
 
 ## Build
 
-Use stable Rust 2024 and an authorized private `rust-core` checkout alongside `device.hobgoblin`. The firmware uses `harp_device::runtime` and the RTIC integration in `harp-rp`. Cargo resolves the sibling paths in the manifest. No access tokens or private sources belong in this repository.
+Use stable Rust and an authorized private `rust-core` checkout alongside `device.hobgoblin`. The firmware uses path dependencies from the sibling checkout.
 
-From this directory run
+From this directory, select the tested core revision and build:
 
 ```sh
+git -C ../../../rust-core checkout 488160819b7349aac41fa6b3a058f13c611d4d36
 rustup target add thumbv6m-none-eabi thumbv8m.main-none-eabihf
 cargo test --locked --lib
 cargo build --locked --release --target thumbv6m-none-eabi
