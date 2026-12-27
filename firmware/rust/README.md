@@ -10,9 +10,9 @@ From this directory run
 
 ```sh
 rustup target add thumbv6m-none-eabi thumbv8m.main-none-eabihf
-cargo test --lib
-cargo build --release --target thumbv6m-none-eabi
-cargo build --release --target thumbv8m.main-none-eabihf --no-default-features --features rp2350
+cargo test --locked --lib
+cargo build --locked --release --target thumbv6m-none-eabi
+cargo build --locked --release --target thumbv8m.main-none-eabihf --no-default-features --features rp2350
 ```
 
 Each target produces an ELF named `hobgoblin` in its release directory. Choose the matching target for a Pico or Pico 2. Use a debug probe or a compatible UF2 converter. Do not flash a running experiment.
@@ -34,3 +34,5 @@ The UART1 receiver on GP5 accepts Harp time codes. Standby transitions and disco
 ## Bench checks still required
 
 Polling may miss short input transitions. ADC snapshots are sequential. Software pulses use a 500 us minimum period and may stretch under load. GP18, GP20 and GP22 use hardware PWM for continuous trains below 500 us with pulse events disabled, down to a 10 us period. Check phase, duty cycle, finite counts, output reset, clock alignment, and USB reconnect on both boards before use. Timing and behavior under load have not been measured.
+
+The software loop sleeps at least 10 us per pass. Shorter pulses will stretch and scheduling delays can accumulate across a train. A running fast PWM train must be stopped before enabling its start events. A new train can supersede a pending stop event. Clock alignment uses 672 us from the task reading the last byte. Compare against a reference clock because the C++ receiver compensates for 90 us of UART transmission and timestamps in an interrupt. USB uses development identifiers and requires DTR.

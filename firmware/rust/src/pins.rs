@@ -21,7 +21,12 @@ pub struct Pins {
 impl Pins {
     pub fn new(
         p: Peripherals,
-    ) -> (Self, Peri<'static, USB>, Peri<'static, UART1>, Peri<'static, PIN_5>) {
+    ) -> (
+        Self,
+        Peri<'static, USB>,
+        Peri<'static, UART1>,
+        Peri<'static, PIN_5>,
+    ) {
         // Both RP2040 and RP2350A route these pins to the same PWM slices and ADC channels.
         let pins = Self {
             digital_inputs: [

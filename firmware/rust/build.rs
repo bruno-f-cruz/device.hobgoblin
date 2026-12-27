@@ -12,7 +12,14 @@ fn main() {
     }
     let memory = if cfg!(feature = "rp2350") {
         "MEMORY { FLASH : ORIGIN = 0x10000000, LENGTH = 4M
-                  RAM : ORIGIN = 0x20000000, LENGTH = 520K }"
+                  RAM : ORIGIN = 0x20000000, LENGTH = 512K }
+         SECTIONS {
+             .start_block : ALIGN(4) {
+                 KEEP(*(.start_block))
+                 KEEP(*(.boot_info))
+             } > FLASH
+         } INSERT AFTER .vector_table;
+         _stext = ADDR(.start_block) + SIZEOF(.start_block);"
     } else {
         "MEMORY { BOOT2 : ORIGIN = 0x10000000, LENGTH = 256
                   FLASH : ORIGIN = 0x10000100, LENGTH = 2M - 256
@@ -21,5 +28,7 @@ fn main() {
     fs::write(out.join("memory.x"), memory).unwrap();
     println!("cargo:rustc-link-search={}", out.display());
     println!("cargo:rustc-link-arg=-Tlink.x");
-    println!("cargo:rustc-link-arg=-Tlink-rp.x");
+    if cfg!(feature = "rp2040") {
+        println!("cargo:rustc-link-arg=-Tlink-rp.x");
+    }
 }

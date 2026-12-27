@@ -8,9 +8,9 @@ use harp_device::runtime::{Application, State};
 use harp_device::timing::ClockRegisters;
 use harp_device::{Applied, Handlers, Register, device_registers};
 
-pub mod pulse;
 #[cfg(target_os = "none")]
 pub mod pins;
+pub mod pulse;
 #[cfg(any(test, target_os = "none"))]
 pub mod sync;
 
@@ -54,18 +54,27 @@ fn train<const I: usize>(state: &mut Board, value: [u32; 3]) -> Applied<[u32; 3]
 
 macro_rules! output {
     ($addr:literal, $method:ident) => {
-        Register::new($addr, const {
-            &Handlers::new(None, Some(|s: &mut Board, mask: u8| {
-                s.app.outputs.$method(mask);
-                mask.into()
-            }))
-        })
+        Register::new(
+            $addr,
+            const {
+                &Handlers::new(
+                    None,
+                    Some(|s: &mut Board, mask: u8| {
+                        s.app.outputs.$method(mask);
+                        mask.into()
+                    }),
+                )
+            },
+        )
     };
 }
 
 macro_rules! pulse_train {
     ($index:literal) => {
-        Register::new(38 + $index, const { &Handlers::new(None, Some(train::<$index>)) })
+        Register::new(
+            38 + $index,
+            const { &Handlers::new(None, Some(train::<$index>)) },
+        )
     };
 }
 
@@ -168,7 +177,11 @@ impl Hobgoblin {
         if !self.active {
             return;
         }
-        if self.inputs.replace(inputs).is_some_and(|last| last != inputs) {
+        if self
+            .inputs
+            .replace(inputs)
+            .is_some_and(|last| last != inputs)
+        {
             emit(Sample::Digital(Event {
                 address: 32,
                 timestamp: clock.capture(now),

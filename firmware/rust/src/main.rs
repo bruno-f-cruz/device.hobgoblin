@@ -20,7 +20,9 @@ async fn sample(device: &Shared, mut pins: Pins) {
         {
             let mut link = device.borrow_mut();
             let state = link.state();
-            state.app.service(&state.clock, micros(), pins.inputs(), || pins.sample());
+            state
+                .app
+                .service(&state.clock, micros(), pins.inputs(), || pins.sample());
             pins.drive(&state.app.outputs);
         }
         Timer::after_micros(10).await;

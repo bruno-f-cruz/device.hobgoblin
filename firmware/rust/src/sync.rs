@@ -42,11 +42,11 @@ pub use uart::Sync;
 #[cfg(target_os = "none")]
 mod uart {
     use super::Decoder;
+    use embassy_rp::Peri;
     use embassy_rp::bind_interrupts;
     use embassy_rp::pac;
     use embassy_rp::peripherals::{PIN_5, UART1};
     use embassy_rp::uart::{BufferedInterruptHandler, BufferedUartRx, Config};
-    use embassy_rp::Peri;
     use embassy_time::{Duration, Instant, block_for};
     use embedded_io_async::Read;
     use static_cell::StaticCell;
