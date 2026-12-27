@@ -14,14 +14,25 @@ static BOOT2: [u8; 256] = rp2040_boot2::BOOT_LOADER_W25Q080;
 static IMAGE_DEF: harp_rp::hal::block::ImageDef = harp_rp::hal::block::ImageDef::secure_exe();
 
 macro_rules! firmware {
-    ($timer_irq:ident, $usb_timer_irq:ident, $alarm0:ty, $alarm1:ty, $timer:ident, $timer_init:ident, $usb:ident, $dpram:ident) => {
+    ($timer_irq:ident, $usb_timer_irq:ident, $marker_irq:ident, $alarm0:ty, $alarm1:ty, $alarm2:ty, $timer:ident, $timer_init:ident, $usb:ident, $dpram:ident) => {
         #[rtic::app(device = harp_rp::hal::pac)]
         mod app {
+            use cortex_m::peripheral::NVIC;
+            use embedded_hal::digital::StatefulOutputPin;
             use fugit::ExtU32;
             use harp_device::runtime::Device;
-            use harp_rp::hal::{self, clocks::Clock, timer::Alarm};
+            use harp_rp::hal::{
+                self,
+                clocks::Clock,
+                timer::{Alarm, Instant},
+            };
             use harp_rp::{DeviceAccess, SyncReceiver, UsbBus, UsbBusAllocator, UsbTransport};
-            use hobgoblin::{Hobgoblin, generated::Publish, pins::{Adc, Inputs, Pins, OutputLevels}};
+            use hobgoblin::{
+                Hobgoblin,
+                generated::Publish,
+                marker::Marker,
+                pins::{Adc, Inputs, MarkerPin, OutputLevels, Pins},
+            };
             use rtic::Mutex;
             use static_cell::StaticCell;
 
@@ -33,7 +44,7 @@ macro_rules! firmware {
             #[shared]
             struct Shared { device: Device<Hobgoblin> }
             #[local]
-            struct Local { sync: SyncReceiver, usb: UsbTransport<'static>, alarm: $alarm0, usb_alarm: $alarm1, adc: Adc, pins: Pins, inputs: Inputs }
+            struct Local { sync: SyncReceiver, usb: UsbTransport<'static>, alarm: $alarm0, usb_alarm: $alarm1, adc: Adc, pins: Pins, inputs: Inputs, marker: Marker, marker_pin: Option<MarkerPin>, marker_alarm: $alarm2 }
             #[init]
             fn init(cx: init::Context) -> (Shared, Local) {
                 // SAFETY: RTIC init runs once on core 0 with interrupts masked.
@@ -44,7 +55,7 @@ macro_rules! firmware {
                 let mut timer = hal::Timer::$timer_init(p.$timer, &mut p.RESETS, &clocks);
                 let sio = hal::Sio::new(p.SIO);
                 let raw_pins = hal::gpio::Pins::new(p.IO_BANK0, p.PADS_BANK0, sio.gpio_bank0, &mut p.RESETS);
-                let (pins, rx, adc, inputs) = Pins::new(raw_pins, p.ADC, p.PWM, &mut p.RESETS, clocks.system_clock.freq().to_Hz());
+                let (pins, rx, adc, inputs, marker_pin) = Pins::new(raw_pins, p.ADC, p.PWM, &mut p.RESETS, clocks.system_clock.freq().to_Hz());
                 let sync = SyncReceiver::new(p.UART1, rx, clocks.peripheral_clock.freq(), &mut p.RESETS);
                 let bus = USB_BUS.init(UsbBusAllocator::new(UsbBus::new(p.$usb, p.$dpram, clocks.usb_clock, true, &mut p.RESETS)));
                 let usb = UsbTransport::new::<Hobgoblin>(bus);
@@ -57,10 +68,37 @@ macro_rules! firmware {
                 let now = harp_rp::now_us();
                 let mut device = Device::<Hobgoblin>::new(now);
                 device.service(now, |app, events| app.capture_inputs(events, inputs.inputs()));
-                (Shared { device }, Local { sync, usb, alarm, usb_alarm, adc, pins, inputs })
+                let first = device.next_second(now);
+                let marker = Marker::new(first);
+                let mut marker_alarm = timer.alarm_2().unwrap();
+                if marker_pin.is_some() {
+                    marker_alarm.schedule_at(Instant::from_ticks(first.1)).unwrap();
+                    marker_alarm.enable_interrupt();
+                }
+                (Shared { device }, Local { sync, usb, alarm, usb_alarm, adc, pins, inputs, marker, marker_pin, marker_alarm })
             }
             #[task(binds = UART1_IRQ, priority = 4, local = [sync])]
-            fn clock_interrupt(cx: clock_interrupt::Context) { cx.local.sync.on_interrupt(); }
+            fn clock_interrupt(cx: clock_interrupt::Context) {
+                let synced = cx.local.sync.on_interrupt();
+                if synced && cfg!(feature = "alignment-marker") {
+                    NVIC::pend(hal::pac::Interrupt::$marker_irq);
+                }
+            }
+            #[task(binds = $marker_irq, priority = 3, shared = [device], local = [marker, marker_pin, marker_alarm])]
+            fn second_marker(mut cx: second_marker::Context) {
+                cx.local.marker_alarm.clear_interrupt();
+                let Some(pin) = cx.local.marker_pin.as_mut() else {
+                    return;
+                };
+                let (now, next) = cx.shared.device.lock(|device| {
+                    let now = harp_rp::synchronize_now(device);
+                    (now, device.next_second(now))
+                });
+                if cx.local.marker.update(now, next) {
+                    let _ = pin.toggle();
+                }
+                cx.local.marker_alarm.schedule_at(Instant::from_ticks(next.1)).unwrap();
+            }
             #[task(binds = IO_IRQ_BANK0, priority = 3, shared = [device], local = [inputs])]
             fn input_interrupt(mut cx: input_interrupt::Context) {
                 cx.local.inputs.clear_edges();
@@ -104,8 +142,10 @@ macro_rules! firmware {
 firmware!(
     TIMER_IRQ_0,
     TIMER_IRQ_1,
+    TIMER_IRQ_2,
     hal::timer::Alarm0,
     hal::timer::Alarm1,
+    hal::timer::Alarm2,
     TIMER,
     new,
     USBCTRL_REGS,
@@ -115,8 +155,10 @@ firmware!(
 firmware!(
     TIMER0_IRQ_0,
     TIMER0_IRQ_1,
+    TIMER0_IRQ_2,
     hal::timer::Alarm0<hal::timer::CopyableTimer0>,
     hal::timer::Alarm1<hal::timer::CopyableTimer0>,
+    hal::timer::Alarm2<hal::timer::CopyableTimer0>,
     TIMER0,
     new_timer0,
     USB,

@@ -9,7 +9,7 @@ Use stable Rust and an authorized private `rust-core` checkout alongside `device
 From this directory, select the tested core revision and build:
 
 ```sh
-git -C ../../../rust-core checkout 488160819b7349aac41fa6b3a058f13c611d4d36
+git -C ../../../rust-core checkout 963da27e3379545eeccfbfcb1700ec872a7ada6f
 rustup target add thumbv6m-none-eabi thumbv8m.main-none-eabihf
 cargo test --locked --lib
 cargo build --locked --release --target thumbv6m-none-eabi
@@ -45,6 +45,20 @@ The device reports WhoAmI 123, firmware 0.2.0, hardware 1.0.0, and a SHA-1 of th
 | 46 | Mask pulse start events, initially enabled on every line |
 
 RTIC schedules UART1 time-code capture on GP5 at the highest configured priority on each chip. GPIO edge interrupts capture a timer timestamp and a snapshot of all five inputs. One timer alarm services outputs and ADC, and a second alarm polls USB at lower priority. ADC conversion and output register writes run after releasing the shared device lock. Standby transitions and disconnects clear outputs and pending events. The queue drops new events when full and counts drops. A connected host that stops reading USB can block command processing while I/O keeps running. Dropping DTR, suspending, or deconfiguring USB cancels the session.
+
+## Scope marker
+
+Build with `alignment-marker` to enable a dedicated 3.3 V output on GP4 (physical header pin 6). It starts low and changes level on each Harp whole-second boundary. The scope should trigger on either edge. GP5 remains the clock input and GP15 through GP22 retain their normal register functions.
+
+```sh
+# Pico (RP2040)
+cargo build --locked --release --target thumbv6m-none-eabi --features alignment-marker
+
+# Pico 2 (RP2350 ARM)
+cargo build --locked --release --target thumbv8m.main-none-eabihf --no-default-features --features rp2350,alignment-marker
+```
+
+Connect scope ground to the device ground and probe GP4, the reference device's marker, and the clock signal. The marker runs in Standby and keeps ticking on local time between sync packets. Wait for sync before measuring. A hardware timer alarm schedules the transition using the full microsecond clock mapping. The actual edge includes interrupt and GPIO latency. Discard the startup/reacquisition interval when comparing phase.
 
 ## Bench checks still required
 

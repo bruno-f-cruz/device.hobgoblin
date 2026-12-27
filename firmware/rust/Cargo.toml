@@ -15,6 +15,7 @@ bench = false
 
 [features]
 default = ["rp2040"]
+alignment-marker = []
 rp2040 = ["harp-rp/rp2040", "rtic/thumbv6-backend", "dep:rp2040-boot2"]
 rp2350 = ["harp-rp/rp2350", "rtic/thumbv8main-backend"]
 

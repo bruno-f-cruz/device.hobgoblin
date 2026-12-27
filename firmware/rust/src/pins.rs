@@ -8,6 +8,7 @@ use harp_rp::hal::{
 
 type Input = Pin<DynPinId, FunctionSioInput, PullDown>;
 type Output = Pin<DynPinId, FunctionSioOutput, PullNone>;
+pub type MarkerPin = Pin<hal::gpio::bank0::Gpio4, FunctionSioOutput, PullNone>;
 
 pub struct Pins {
     outputs: [Output; 5],
@@ -30,6 +31,7 @@ impl Pins {
         hal::gpio::Pin<hal::gpio::bank0::Gpio5, hal::gpio::FunctionNull, hal::gpio::PullDown>,
         Adc,
         Inputs,
+        Option<MarkerPin>,
     ) {
         let inputs = [
             pins.gpio2.into_pull_down_input().into_dyn_pin(),
@@ -84,6 +86,11 @@ impl Pins {
             pins.gpio5,
             Adc(adc, adc0, adc1, adc2),
             Inputs(inputs),
+            cfg!(feature = "alignment-marker").then(|| {
+                pins.gpio4
+                    .into_push_pull_output_in_state(hal::gpio::PinState::Low)
+                    .into_pull_type()
+            }),
         )
     }
 

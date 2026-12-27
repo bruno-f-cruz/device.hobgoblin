@@ -7,6 +7,8 @@ use harp_device::messages::Interval;
 use harp_device::runtime::Events;
 
 pub mod generated;
+#[cfg(any(test, target_os = "none"))]
+pub mod marker;
 #[cfg(target_os = "none")]
 pub mod pins;
 pub mod pulse;
