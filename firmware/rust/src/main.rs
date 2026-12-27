@@ -67,9 +67,7 @@ mod app {
         let timer = Interrupt::TIMER0_IRQ_0;
         let alarm_priority = ((1_u8 << NVIC_PRIO_BITS) - 3) << (8 - NVIC_PRIO_BITS);
         // SAFETY: RTIC keeps interrupts disabled in init. The HAL owns this IRQ.
-        unsafe {
-            cx.core.NVIC.set_priority(timer, alarm_priority)
-        };
+        unsafe { cx.core.NVIC.set_priority(timer, alarm_priority) };
 
         service::spawn().unwrap();
         usb_worker::spawn().unwrap();
