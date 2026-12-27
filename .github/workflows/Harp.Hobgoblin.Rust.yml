@@ -48,9 +48,10 @@ jobs:
           RUST_CORE_REVISION: ${{ steps.core.outputs.revision }}
         run: |
           archive="$RUNNER_TEMP/rust-core.tar.gz"
+          url="$GITHUB_API_URL/repos/bruno-f-cruz/rust-core/tarball/$RUST_CORE_REVISION"
           # Keep the authorization header out of the command arguments and logs.
           if ! printf 'Authorization: Bearer %s\n' "$RUST_CORE_READ_TOKEN" |
-            curl -fsSL --retry 3 --header @-               "$GITHUB_API_URL/repos/bruno-f-cruz/rust-core/tarball/$RUST_CORE_REVISION"               -o "$archive"; then
+            curl -fsSL --retry 3 --header @- -o "$archive" "$url"; then
             echo "::error::Could not fetch the pinned core. Check the token access."
             exit 1
           fi
