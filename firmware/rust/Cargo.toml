@@ -7,6 +7,12 @@ publish = false
 [workspace]
 resolver = "3"
 
+[[bin]]
+name = "hobgoblin"
+path = "src/main.rs"
+test = false
+bench = false
+
 [features]
 default = ["rp2040"]
 rp2040 = ["harp-pico/rp2040"]
