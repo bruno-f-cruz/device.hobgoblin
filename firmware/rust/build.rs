@@ -19,7 +19,7 @@ fn main() {
                  KEEP(*(.boot_info))
              } > FLASH
          } INSERT AFTER .vector_table;
-         _stext = ADDR(.start_block) + SIZEOF(.start_block);"
+         _stext = ALIGN(ADDR(.start_block) + SIZEOF(.start_block), 8);"
     } else {
         "MEMORY { BOOT2 : ORIGIN = 0x10000000, LENGTH = 256
                   FLASH : ORIGIN = 0x10000100, LENGTH = 2M - 256
