@@ -20,7 +20,7 @@ Each target produces an ELF named `hobgoblin` in its release directory. Choose t
 
 ## Firmware CI
 
-The Hobgoblin Rust workflow builds the scope-marker image for Pico and Pico 2 on trusted branches of the fork. Set the `RUST_CORE_READ_TOKEN` Actions secret to a token with read-only Contents access to the private core. The workflow uses the revision in `rust-core.rev`. Run Cargo locally to inspect failures because build diagnostics can include private source excerpts.
+The Hobgoblin Rust workflow builds the scope-marker image for Pico and Pico 2 on trusted branches of the fork. Set the `RUST_CORE_READ_TOKEN` Actions secret to a token with read-only Contents access to the private core. The workflow fetches only the revision in `rust-core.rev`. Pushes to the listed branches run the workflow. Manual dispatch becomes available once the workflow is on the default branch. Run Cargo locally to inspect failures because build diagnostics can include private source excerpts.
 
 Firmware uploads require the `PUBLISH_RUST_UF2` Actions variable to be set to `true`. The fork is public, so enable it only when the binaries are ready to share. The workflow packages the two UF2 files and prints checksums even when uploads are disabled.
 

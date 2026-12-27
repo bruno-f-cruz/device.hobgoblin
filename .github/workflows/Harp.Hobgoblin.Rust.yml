@@ -42,13 +42,20 @@ jobs:
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
-        with:
-          repository: bruno-f-cruz/rust-core
-          ref: ${{ steps.core.outputs.revision }}
-          token: ${{ secrets.RUST_CORE_READ_TOKEN }}
-          path: rust-core
-          persist-credentials: false
+      - name: Fetch pinned Rust core sources
+        env:
+          RUST_CORE_READ_TOKEN: ${{ secrets.RUST_CORE_READ_TOKEN }}
+          RUST_CORE_REVISION: ${{ steps.core.outputs.revision }}
+        run: |
+          archive="$RUNNER_TEMP/rust-core.tar.gz"
+          # Keep the authorization header out of the command arguments and logs.
+          if ! printf 'Authorization: Bearer %s\n' "$RUST_CORE_READ_TOKEN" |
+            curl -fsSL --retry 3 --header @-               "$GITHUB_API_URL/repos/bruno-f-cruz/rust-core/tarball/$RUST_CORE_REVISION"               -o "$archive"; then
+            echo "::error::Could not fetch the pinned core. Check the token access."
+            exit 1
+          fi
+          mkdir rust-core
+          tar xzf "$archive" --strip-components=1 -C rust-core
 
       - name: Build marker firmware
         working-directory: device.hobgoblin/firmware/rust
