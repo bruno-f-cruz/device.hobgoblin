@@ -55,7 +55,7 @@ macro_rules! firmware {
                 usb_alarm.schedule(200.micros()).unwrap();
                 usb_alarm.enable_interrupt();
                 let now = harp_rp::now_us();
-                let mut device = Device::new(now);
+                let mut device = Device::<Hobgoblin>::new(now);
                 device.service(now, |app, events| app.capture_inputs(events, inputs.inputs()));
                 (Shared { device }, Local { sync, usb, alarm, usb_alarm, adc, pins, inputs })
             }
@@ -101,6 +101,24 @@ macro_rules! firmware {
     };
 }
 #[cfg(feature = "rp2040")]
-firmware!(TIMER_IRQ_0, TIMER_IRQ_1, hal::timer::Alarm0, hal::timer::Alarm1, TIMER, new, USBCTRL_REGS, USBCTRL_DPRAM);
+firmware!(
+    TIMER_IRQ_0,
+    TIMER_IRQ_1,
+    hal::timer::Alarm0,
+    hal::timer::Alarm1,
+    TIMER,
+    new,
+    USBCTRL_REGS,
+    USBCTRL_DPRAM
+);
 #[cfg(feature = "rp2350")]
-firmware!(TIMER0_IRQ_0, TIMER0_IRQ_1, hal::timer::Alarm0<hal::timer::CopyableTimer0>, hal::timer::Alarm1<hal::timer::CopyableTimer0>, TIMER0, new_timer0, USB, USB_DPRAM);
+firmware!(
+    TIMER0_IRQ_0,
+    TIMER0_IRQ_1,
+    hal::timer::Alarm0<hal::timer::CopyableTimer0>,
+    hal::timer::Alarm1<hal::timer::CopyableTimer0>,
+    TIMER0,
+    new_timer0,
+    USB,
+    USB_DPRAM
+);

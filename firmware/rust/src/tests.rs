@@ -167,3 +167,16 @@ fn captured_and_delayed_events_clear_on_standby() {
     exchange(&mut device, &[2, 5, 10, 255, 1, 1]);
     assert!(device.next_event(600).is_none());
 }
+
+#[test]
+fn first_active_gpio_interrupt_uses_the_standby_baseline() {
+    let mut device = Link::new(0);
+    device.service(0, |app, events| app.capture_inputs(events, 3));
+    device.service(32, |app, events| app.capture_inputs(events, 1));
+    assert!(device.next_event(32).is_none());
+    exchange(&mut device, &[2, 5, 10, 255, 1, 1]);
+    device.service(64, |app, events| app.capture_inputs(events, 5));
+    let edge = event(&mut device, 32);
+    assert_eq!(edge.timestamp.unwrap().ticks, 2);
+    assert_eq!(edge.payload.as_bytes(), &[5]);
+}

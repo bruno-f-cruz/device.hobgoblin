@@ -71,7 +71,10 @@ impl Hobgoblin {
         events: &mut Events<'_, Notification, N>,
         inputs: u8,
     ) {
-        let changed = self.inputs.replace(inputs).is_some_and(|last| last != inputs);
+        let changed = self
+            .inputs
+            .replace(inputs)
+            .is_some_and(|last| last != inputs);
         if self.sampling.is_some() && changed {
             let _ = events.digital_input_state(inputs);
         }
@@ -92,10 +95,7 @@ impl Hobgoblin {
 
     /// Service outputs. Returns true when ADC
     /// acquisition is due, so the caller can sample outside the device lock.
-    pub fn service_io<const N: usize>(
-        &mut self,
-        events: &mut Events<'_, Notification, N>,
-    ) -> bool {
+    pub fn service_io<const N: usize>(&mut self, events: &mut Events<'_, Notification, N>) -> bool {
         let now = events.now_us();
         self.outputs.update(now, |index, _| {
             let _ = events.digital_output_set(Output::ALL[index].mask());
