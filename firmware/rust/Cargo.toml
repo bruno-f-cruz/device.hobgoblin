@@ -15,23 +15,18 @@ bench = false
 
 [features]
 default = ["rp2040"]
-rp2040 = ["harp-pico/rp2040"]
-rp2350 = ["harp-pico/rp2350"]
+rp2040 = ["harp-rp/rp2040"]
+rp2350 = ["harp-rp/rp2350"]
 
 [dependencies]
 harp-device = { path = "../../../rust-core/crates/harp-device" }
 harp-protocol = { path = "../../../rust-core/crates/harp-protocol" }
 
 [target.'cfg(target_os = "none")'.dependencies]
-harp-pico = { path = "../../../rust-core/boards/pico", default-features = false }
+harp-rp = { path = "../../../rust-core/platforms/harp-rp", default-features = false }
 cortex-m-rt = "0.7.5"
 embassy-executor = { version = "=0.9.1", features = ["arch-cortex-m", "executor-thread"] }
-embassy-futures = "=0.1.2"
-embassy-rp = { version = "=0.9.0", features = ["unstable-pac"] }
-embassy-time = "=0.5.1"
-embedded-io-async = "0.6.1"
-static_cell = "2"
-portable-atomic = { version = "1", features = ["critical-section"] }
+embassy-rp = "=0.9.0"
 panic-halt = "1.0.0"
 
 [build-dependencies]

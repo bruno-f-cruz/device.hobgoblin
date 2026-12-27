@@ -14,14 +14,11 @@ fn exchange<'a>(device: &'a mut Link, request: &[u8]) -> Frame<'a> {
 }
 
 fn tick(device: &mut Link, now: u64, inputs: u8) {
-    let state = device.state();
-    state
-        .app
-        .service(&state.clock, now, inputs, || [1, 2, 4095]);
+    device.service(now, |app, events| app.service(events, inputs, || [1, 2, 4095]));
 }
 
 fn event(device: &mut Link, address: u8) -> Frame<'_> {
-    let frame = decode_prefix(device.next_event().unwrap()).unwrap().0;
+    let frame = decode_prefix(device.next_event(0).unwrap()).unwrap().0;
     assert_eq!(frame.message_type.kind, MessageKind::Event);
     assert_eq!(frame.address, address);
     frame
@@ -52,7 +49,7 @@ fn reports_identity_and_obeys_declared_access() {
     for (addr, mask, expected) in [(36, 3, 3), (33, 4, 7), (34, 1, 6), (35, 2, 4)] {
         let reply = exchange(&mut device, &[2, 5, addr, 255, 1, mask]);
         assert_eq!(reply.payload.as_bytes(), &[mask]);
-        assert_eq!(device.state().app.outputs.level(), expected);
+        assert_eq!(device.app().outputs.level(), expected);
     }
 }
 
@@ -63,7 +60,7 @@ fn captures_inputs_and_analog_then_clears_on_standby() {
     tick(&mut device, 0, 0);
     tick(&mut device, 79_999, 17);
     assert_eq!(event(&mut device, 32).payload.as_bytes(), &[17]);
-    assert!(device.next_event().is_none());
+    assert!(device.next_event(0).is_none());
     tick(&mut device, 80_000, 17);
     assert_eq!(
         event(&mut device, 37).payload.as_bytes(),
@@ -72,9 +69,9 @@ fn captures_inputs_and_analog_then_clears_on_standby() {
     tick(&mut device, 84_000, 17);
     exchange(&mut device, &[2, 5, 36, 255, 1, 255]);
     exchange(&mut device, &[2, 5, 10, 255, 1, 0]);
-    assert_eq!(device.state().app.outputs.level(), 0);
+    assert_eq!(device.app().outputs.level(), 0);
     exchange(&mut device, &[2, 5, 10, 255, 1, 1]);
-    assert!(device.next_event().is_none());
+    assert!(device.next_event(0).is_none());
 }
 
 #[test]
@@ -95,11 +92,40 @@ fn pulse_reports_rise_and_completion_and_direct_writes_cancel() {
     );
     exchange(&mut device, &[2, 5, 46, 255, 1, 0]);
     exchange(&mut device, &start);
-    tick(&mut device, 0, 0);
-    assert!(device.next_event().is_none());
+    tick(&mut device, 101, 0);
+    assert!(device.next_event(101).is_none());
     exchange(&mut device, &[2, 5, 34, 255, 1, 128]);
-    tick(&mut device, 1, 0);
+    tick(&mut device, 102, 0);
     assert_eq!(event(&mut device, 45).payload.as_bytes()[0], 0);
     device.disconnect();
-    assert_eq!(device.state().app.outputs.level(), 0);
+    assert_eq!(device.app().outputs.level(), 0);
+}
+
+#[test]
+fn delayed_delivery_preserves_capture_time_and_is_cancelled_by_disconnect() {
+    let mut device = Device::<Hobgoblin, 2>::new(0);
+    for byte in [2, 5, 10, 255, 1, 1, 18] {
+        device.receive(byte, 0);
+    }
+    device.service(32, |_, events| {
+        events.after(500).analog_data([4, 5, 6]).unwrap();
+        events.digital_input_state(3).unwrap();
+        assert!(events.digital_input_state(4).is_err());
+    });
+    assert_eq!(device.dropped_events(), 1);
+    assert_eq!(decode_prefix(device.next_event(32).unwrap()).unwrap().0.address, 32);
+    device.synchronize(100, 99);
+    assert!(device.next_event(531).is_none());
+    let frame = decode_prefix(device.next_event(532).unwrap()).unwrap().0;
+    assert_eq!(frame.address, 37);
+    assert_eq!(frame.timestamp.unwrap().ticks, 1);
+    assert_eq!(frame.timestamp.unwrap().seconds, 0);
+    assert_eq!(frame.payload.as_bytes(), &[4, 0, 5, 0, 6, 0]);
+
+    device.service(600, |_, events| events.after(1).digital_input_state(1)).unwrap();
+    device.disconnect_at(601);
+    for byte in [2, 5, 10, 255, 1, 1, 18] {
+        device.receive(byte, 602);
+    }
+    assert!(device.next_event(603).is_none());
 }

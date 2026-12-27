@@ -632,34 +632,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "harp-fixture"
+name = "harp-protocol"
 version = "0.1.0"
-dependencies = [
- "harp-device",
- "harp-protocol",
-]
 
 [[package]]
-name = "harp-pico"
+name = "harp-rp"
 version = "0.1.0"
 dependencies = [
  "cortex-m",
- "cortex-m-rt",
- "embassy-executor",
  "embassy-futures",
  "embassy-rp",
  "embassy-sync 0.8.0",
  "embassy-time",
  "embassy-usb",
  "harp-device",
- "harp-fixture",
  "harp-protocol",
- "panic-halt",
 ]
-
-[[package]]
-name = "harp-protocol"
-version = "0.1.0"
 
 [[package]]
 name = "hash32"
@@ -702,17 +690,12 @@ version = "0.2.0"
 dependencies = [
  "cortex-m-rt",
  "embassy-executor",
- "embassy-futures",
  "embassy-rp",
- "embassy-time",
- "embedded-io-async 0.6.1",
  "harp-device",
- "harp-pico",
  "harp-protocol",
+ "harp-rp",
  "panic-halt",
- "portable-atomic",
  "sha1",
- "static_cell",
 ]
 
 [[package]]
