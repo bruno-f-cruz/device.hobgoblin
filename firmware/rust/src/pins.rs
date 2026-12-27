@@ -1,6 +1,7 @@
 use embassy_rp::adc::{Adc, Blocking, Channel};
 use embassy_rp::clocks::clk_sys_freq;
 use embassy_rp::gpio::{Input, Level, Output, Pull};
+use embassy_rp::pac;
 use embassy_rp::peripherals::{PIN_5, UART1, USB};
 use embassy_rp::pwm::{Config, Pwm, PwmBatch};
 use embassy_rp::{Peri, Peripherals};
@@ -9,9 +10,10 @@ use crate::pulse::Outputs;
 
 const GPIO_OUTPUT_BITS: [usize; 5] = [0, 1, 2, 4, 6];
 const PWM_OUTPUT_BITS: [usize; 3] = [3, 5, 7];
+const GPIO_INPUT_PINS: [usize; 5] = [2, 3, 12, 13, 14];
 
 pub struct Pins {
-    digital_inputs: [Input<'static>; 5],
+    _digital_inputs: [Input<'static>; 5],
     gpio_outputs: [Output<'static>; 5],
     pwm_outputs: [PwmOutput; 3],
     adc: Adc<'static, Blocking>,
@@ -29,7 +31,7 @@ impl Pins {
     ) {
         // Both RP2040 and RP2350A route these pins to the same PWM slices and ADC channels.
         let pins = Self {
-            digital_inputs: [
+            _digital_inputs: [
                 Input::new(p.PIN_2, Pull::Down),
                 Input::new(p.PIN_3, Pull::Down),
                 Input::new(p.PIN_12, Pull::Down),
@@ -59,9 +61,10 @@ impl Pins {
     }
 
     pub fn inputs(&self) -> u8 {
+        let levels = pac::SIO.gpio_in(0).read();
         let mut bits = 0;
-        for (index, input) in self.digital_inputs.iter().enumerate() {
-            bits |= u8::from(input.is_high()) << index;
+        for (index, pin) in GPIO_INPUT_PINS.into_iter().enumerate() {
+            bits |= (((levels >> pin) & 1) as u8) << index;
         }
         bits
     }
@@ -72,21 +75,35 @@ impl Pins {
             .map(|input| self.adc.blocking_read(input).unwrap_or(0))
     }
 
-    pub fn drive(&mut self, outputs: &Outputs) {
-        let level = outputs.level();
+    pub fn drive(&mut self, outputs: OutputLevels) {
         for (output, bit) in self.gpio_outputs.iter_mut().zip(GPIO_OUTPUT_BITS) {
-            output.set_level(Level::from((level & (1 << bit)) != 0));
+            output.set_level(Level::from((outputs.level & (1 << bit)) != 0));
         }
-        for (output, bit) in self.pwm_outputs.iter_mut().zip(PWM_OUTPUT_BITS) {
-            let waveform = match outputs.hardware(bit) {
+        for (output, waveform) in self.pwm_outputs.iter_mut().zip(outputs.waveforms) {
+            output.drive(waveform);
+        }
+    }
+}
+
+/// The pin state for one service pass, copied from the application state.
+pub struct OutputLevels {
+    level: u8,
+    waveforms: [Waveform; 3],
+}
+
+impl OutputLevels {
+    pub fn from_outputs(outputs: &Outputs) -> Self {
+        let level = outputs.level();
+        Self {
+            level,
+            waveforms: PWM_OUTPUT_BITS.map(|bit| match outputs.hardware(bit) {
                 Some([width_us, period_us, _]) => Waveform::Train {
                     width_us,
                     period_us,
                     generation: outputs.hardware_generation(bit),
                 },
                 None => Waveform::Level((level & (1 << bit)) != 0),
-            };
-            output.drive(waveform);
+            }),
         }
     }
 }

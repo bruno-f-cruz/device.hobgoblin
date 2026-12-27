@@ -4,7 +4,7 @@ Experimental firmware for hardware 1.0. The existing C++ build remains available
 
 ## Build
 
-Use stable Rust 2024 and an authorized private `rust-core` checkout alongside `device.hobgoblin`. The core needs the generic `harp_device::runtime` and `harp_rp::run_synced` APIs. Cargo resolves the sibling paths in the manifest. No access tokens or private sources belong in this repository.
+Use stable Rust 2024 and an authorized private `rust-core` checkout alongside `device.hobgoblin`. The firmware uses `harp_device::runtime` and the RTIC integration in `harp-rp`. Cargo resolves the sibling paths in the manifest. No access tokens or private sources belong in this repository.
 
 From this directory run
 
@@ -43,10 +43,10 @@ The device reports WhoAmI 123, firmware 0.2.0, hardware 1.0.0, and a SHA-1 of th
 | 38-45 | Pulse width, period and count per output. Zero count repeats, zero width stops. Completion reports zero width. |
 | 46 | Mask pulse start events, initially enabled on every line |
 
-The core captures UART1 time codes on GP5 at interrupt entry. Standby transitions and disconnects clear outputs and pending events. The input and output service loop runs concurrently with USB. The queue drops new events when full and counts drops. USB backpressure can delay new commands.
+RTIC schedules UART1 time-code capture on GP5 at the highest priority on each chip. The timer alarm wakes the I/O service and USB workers. The I/O service and USB controller interrupt have higher priority than Harp USB processing. The I/O service reads the five digital input levels in one GPIO bank snapshot, updates the pulse state, and drives the outputs. ADC conversion and output register writes run after releasing the shared device lock. Standby transitions and disconnects clear outputs and pending events. The queue drops new events when full and counts drops. USB backpressure can delay new commands.
 
 ## Bench checks still required
 
-Polling may miss short input transitions. ADC snapshots are sequential. Software pulses use a 500 us minimum period and may stretch under load. GP18, GP20 and GP22 use hardware PWM for continuous trains below 500 us with pulse events disabled, down to a 10 us period. Check phase, duty cycle, finite counts, output reset, clock alignment, and USB reconnect on both boards before use. Timing and behavior under load have not been measured.
+Digital input events report sampled levels with the service timestamp. Polling may miss transitions between snapshots. ADC samples are taken sequentially and share a timestamp captured before conversion. Software pulses use a 500 us minimum period and may stretch under load. GP18, GP20 and GP22 use hardware PWM for continuous trains below 500 us with pulse events disabled, down to a 10 us period. Check phase, duty cycle, finite counts, output reset, clock alignment, and USB reconnect on both boards before use. Timing and behavior under load have not been measured.
 
-The software loop sleeps at least 10 us per pass. Shorter pulses will stretch and scheduling delays can accumulate across a train. A running fast PWM train must be stopped before enabling its start events. A new train can supersede a pending stop event. Clock alignment uses 672 us from the receive interrupt for the final byte. Compare against a reference clock because the C++ receiver compensates for 90 us of UART transmission and timestamps in an interrupt. USB uses development identifiers and requires DTR.
+The I/O service waits at least 10 us after each pass. Lock contention and interrupt handling can increase the interval. Shorter pulses will stretch and scheduling delays can accumulate across a train. A running fast PWM train must be stopped before enabling its start events. A new train can supersede a pending stop event. Clock alignment uses 672 us from the receive interrupt for the final byte. Compare against a reference clock because the C++ receiver compensates for 90 us of UART transmission and timestamps in an interrupt. USB uses development identifiers and requires DTR.

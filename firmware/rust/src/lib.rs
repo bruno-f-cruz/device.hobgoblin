@@ -72,6 +72,18 @@ impl Hobgoblin {
         inputs: u8,
         adc: impl FnOnce() -> [u16; 3],
     ) {
+        if self.service_io(events, inputs) {
+            let _ = events.analog_data(adc());
+        }
+    }
+
+    /// Service outputs and the sampled input levels. Returns true when ADC
+    /// acquisition is due, so the caller can sample outside the device lock.
+    pub fn service_io<const N: usize>(
+        &mut self,
+        events: &mut Events<'_, Notification, N>,
+        inputs: u8,
+    ) -> bool {
         let now = events.now_us();
         self.outputs.update(now, |index, _| {
             let _ = events.digital_output_set(Output::ALL[index].mask());
@@ -83,7 +95,7 @@ impl Hobgoblin {
                 .pulse_train(Output::ALL[index], value.into());
         }
         let Some(sampling) = &mut self.sampling else {
-            return;
+            return false;
         };
         if self
             .inputs
@@ -92,9 +104,7 @@ impl Hobgoblin {
         {
             let _ = events.digital_input_state(inputs);
         }
-        if sampling.poll(now) {
-            let _ = events.analog_data(adc());
-        }
+        sampling.poll(now)
     }
 }
 

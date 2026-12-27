@@ -15,19 +15,21 @@ bench = false
 
 [features]
 default = ["rp2040"]
-rp2040 = ["harp-rp/rp2040"]
-rp2350 = ["harp-rp/rp2350"]
+rp2040 = ["harp-rp/rp2040", "rtic/thumbv6-backend"]
+rp2350 = ["harp-rp/rp2350", "rtic/thumbv8main-backend"]
 
 [dependencies]
 harp-device = { path = "../../../rust-core/crates/harp-device" }
 harp-protocol = { path = "../../../rust-core/crates/harp-protocol" }
 
 [target.'cfg(target_os = "none")'.dependencies]
-harp-rp = { path = "../../../rust-core/platforms/harp-rp", default-features = false }
+harp-rp = { path = "../../../rust-core/platforms/harp-rp", default-features = false, features = ["rtic"] }
 cortex-m-rt = "0.7.5"
-embassy-executor = { version = "=0.9.1", features = ["arch-cortex-m", "executor-thread"] }
 embassy-rp = "=0.9.0"
+embassy-time = "=0.5.1"
 panic-halt = "1.0.0"
+rtic = "=2.2.0"
+portable-atomic = { version = "1", features = ["critical-section"] }
 
 [build-dependencies]
 sha1 = "0.10"
