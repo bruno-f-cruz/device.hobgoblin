@@ -59,6 +59,10 @@ macro_rules! firmware {
                 let usb = Driver::new(usb, UsbIrq);
                 let clock = SyncReceiver::new(uart, rx);
                 let device = Device::new(Instant::now().as_micros());
+                // Inputs are polled and ADC reads are blocking, so these HAL
+                // interrupt lines have no enabled sources in this firmware.
+                embassy_rp::interrupt::InterruptExt::disable(Interrupt::DMA_IRQ_0);
+                embassy_rp::interrupt::InterruptExt::disable(Interrupt::IO_IRQ_BANK0);
 
                 // The HAL timer wakes the service and USB workers.
                 let alarm_priority = ((1_u8 << NVIC_PRIO_BITS) - 3) << (8 - NVIC_PRIO_BITS);
