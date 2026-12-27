@@ -1,186 +1,108 @@
-use embassy_rp::adc::{Adc, Blocking, Channel};
-use embassy_rp::clocks::clk_sys_freq;
-use embassy_rp::gpio::{Input, Level, Output, Pull};
-use embassy_rp::pac;
-use embassy_rp::peripherals::{PIN_5, UART1, USB};
-use embassy_rp::pwm::{Config, Pwm, PwmBatch};
-use embassy_rp::{Peri, Peripherals};
-
+use embedded_hal::digital::OutputPin;
+use harp_rp::hal::{self, gpio::{DynPinId, FunctionSioInput, FunctionSioOutput, Pin, PullDown, PullNone, Interrupt}, pac};
 use crate::pulse::Outputs;
 
-const GPIO_OUTPUT_BITS: [usize; 5] = [0, 1, 2, 4, 6];
-const PWM_OUTPUT_BITS: [usize; 3] = [3, 5, 7];
-const GPIO_INPUT_PINS: [usize; 5] = [2, 3, 12, 13, 14];
+type Input = Pin<DynPinId, FunctionSioInput, PullDown>;
+type Output = Pin<DynPinId, FunctionSioOutput, PullNone>;
 
 pub struct Pins {
-    _digital_inputs: [Input<'static>; 5],
-    gpio_outputs: [Output<'static>; 5],
-    pwm_outputs: [PwmOutput; 3],
-    adc: Adc<'static, Blocking>,
-    analog_inputs: [Channel<'static>; 3],
-}
-
-impl Pins {
-    pub fn new(
-        p: Peripherals,
-    ) -> (
-        Self,
-        Peri<'static, USB>,
-        Peri<'static, UART1>,
-        Peri<'static, PIN_5>,
-    ) {
-        // Both RP2040 and RP2350A route these pins to the same PWM slices and ADC channels.
-        let pins = Self {
-            _digital_inputs: [
-                Input::new(p.PIN_2, Pull::Down),
-                Input::new(p.PIN_3, Pull::Down),
-                Input::new(p.PIN_12, Pull::Down),
-                Input::new(p.PIN_13, Pull::Down),
-                Input::new(p.PIN_14, Pull::Down),
-            ],
-            gpio_outputs: [
-                Output::new(p.PIN_15, Level::Low),
-                Output::new(p.PIN_16, Level::Low),
-                Output::new(p.PIN_17, Level::Low),
-                Output::new(p.PIN_19, Level::Low),
-                Output::new(p.PIN_21, Level::Low),
-            ],
-            pwm_outputs: [
-                PwmOutput::new(Pwm::new_output_a(p.PWM_SLICE1, p.PIN_18, static_pwm(false))),
-                PwmOutput::new(Pwm::new_output_a(p.PWM_SLICE2, p.PIN_20, static_pwm(false))),
-                PwmOutput::new(Pwm::new_output_a(p.PWM_SLICE3, p.PIN_22, static_pwm(false))),
-            ],
-            adc: Adc::new_blocking(p.ADC, Default::default()),
-            analog_inputs: [
-                Channel::new_pin(p.PIN_26, Pull::None),
-                Channel::new_pin(p.PIN_27, Pull::None),
-                Channel::new_pin(p.PIN_28, Pull::None),
-            ],
-        };
-        (pins, p.USB, p.UART1, p.PIN_5)
-    }
-
-    pub fn inputs(&self) -> u8 {
-        let levels = pac::SIO.gpio_in(0).read();
-        let mut bits = 0;
-        for (index, pin) in GPIO_INPUT_PINS.into_iter().enumerate() {
-            bits |= (((levels >> pin) & 1) as u8) << index;
-        }
-        bits
-    }
-
-    pub fn sample(&mut self) -> [u16; 3] {
-        self.analog_inputs
-            .each_mut()
-            .map(|input| self.adc.blocking_read(input).unwrap_or(0))
-    }
-
-    pub fn drive(&mut self, outputs: OutputLevels) {
-        for (output, bit) in self.gpio_outputs.iter_mut().zip(GPIO_OUTPUT_BITS) {
-            output.set_level(Level::from((outputs.level & (1 << bit)) != 0));
-        }
-        for (output, waveform) in self.pwm_outputs.iter_mut().zip(outputs.waveforms) {
-            output.drive(waveform);
-        }
-    }
-}
-
-/// The pin state for one service pass, copied from the application state.
-pub struct OutputLevels {
-    level: u8,
+    outputs: [Output; 5],
+    clock_hz: u32,
     waveforms: [Waveform; 3],
 }
 
+impl Pins {
+    pub fn new(pins: hal::gpio::Pins, adc: pac::ADC, pwm: pac::PWM, resets: &mut pac::RESETS, clock_hz: u32) -> (Self, hal::gpio::Pin<hal::gpio::bank0::Gpio5, hal::gpio::FunctionNull, hal::gpio::PullDown>, Adc, Inputs) {
+        let inputs = [pins.gpio2.into_pull_down_input().into_dyn_pin(), pins.gpio3.into_pull_down_input().into_dyn_pin(), pins.gpio12.into_pull_down_input().into_dyn_pin(), pins.gpio13.into_pull_down_input().into_dyn_pin(), pins.gpio14.into_pull_down_input().into_dyn_pin()];
+        for input in &inputs {
+            input.set_interrupt_enabled(Interrupt::EdgeLow, true);
+            input.set_interrupt_enabled(Interrupt::EdgeHigh, true);
+        }
+        let outputs = [pins.gpio15.into_push_pull_output().into_pull_type().into_dyn_pin(), pins.gpio16.into_push_pull_output().into_pull_type().into_dyn_pin(), pins.gpio17.into_push_pull_output().into_pull_type().into_dyn_pin(), pins.gpio19.into_push_pull_output().into_pull_type().into_dyn_pin(), pins.gpio21.into_push_pull_output().into_pull_type().into_dyn_pin()];
+        let _ = pins.gpio18.into_function::<hal::gpio::FunctionPwm>();
+        let _ = pins.gpio20.into_function::<hal::gpio::FunctionPwm>();
+        let _ = pins.gpio22.into_function::<hal::gpio::FunctionPwm>();
+        let _ = hal::adc::AdcPin::new(pins.gpio26).unwrap();
+        let _ = hal::adc::AdcPin::new(pins.gpio27).unwrap();
+        let _ = hal::adc::AdcPin::new(pins.gpio28).unwrap();
+        let adc = hal::Adc::new(adc, resets);
+        let _ = hal::pwm::Slices::new(pwm, resets);
+        (Self { outputs, clock_hz, waveforms: [Waveform::Level(false); 3] }, pins.gpio5, Adc(adc), Inputs(inputs))
+    }
+
+    pub fn drive(&mut self, levels: OutputLevels) {
+        for (output, bit) in self.outputs.iter_mut().zip([0, 1, 2, 4, 6]) {
+            let _ = output.set_state(((levels.level >> bit) & 1 != 0).into());
+        }
+        for (index, waveform) in levels.waveforms.into_iter().enumerate() {
+            if waveform == self.waveforms[index] { continue; }
+            self.waveforms[index] = waveform;
+            let (top, compare, div) = match waveform {
+                Waveform::Level(high) => (1, u32::from(high) * 2, 16),
+                Waveform::Train { width_us, period_us, .. } => {
+                    let cycles = u64::from(period_us) * u64::from(self.clock_hz) / 1_000_000;
+                    let divider = cycles.div_ceil(65535).clamp(1, 255);
+                    let top = (cycles / divider).clamp(1, 65535) as u32;
+                    let compare = (u64::from(width_us) * u64::from(self.clock_hz) / 1_000_000 / divider).min(u64::from(top)) as u32;
+                    (top - 1, compare, (divider as u32) << 4)
+                }
+            };
+            unsafe {
+                // Each PWM slice has CSR, DIV, CTR, CC and TOP registers.
+                let base = (pac::PWM::ptr() as *mut u32).add((index + 1) * 5);
+                core::ptr::write_volatile(base, 0);
+                core::ptr::write_volatile(base.add(1), div);
+                core::ptr::write_volatile(base.add(2), 0);
+                core::ptr::write_volatile(base.add(3), compare);
+                core::ptr::write_volatile(base.add(4), top);
+                core::ptr::write_volatile(base, 1);
+            }
+        }
+    }
+}
+
+pub struct OutputLevels { level: u8, waveforms: [Waveform; 3] }
 impl OutputLevels {
     pub fn from_outputs(outputs: &Outputs) -> Self {
         let level = outputs.level();
-        Self {
-            level,
-            waveforms: PWM_OUTPUT_BITS.map(|bit| match outputs.hardware(bit) {
-                Some([width_us, period_us, _]) => Waveform::Train {
-                    width_us,
-                    period_us,
-                    generation: outputs.hardware_generation(bit),
-                },
-                None => Waveform::Level((level & (1 << bit)) != 0),
-            }),
-        }
+        Self { level, waveforms: [3, 5, 7].map(|bit| match outputs.hardware(bit) {
+            Some([width_us, period_us, _]) => Waveform::Train { width_us, period_us, generation: outputs.hardware_generation(bit) },
+            None => Waveform::Level(level & (1 << bit) != 0),
+        }) }
     }
 }
-
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Waveform {
-    Level(bool),
-    Train {
-        width_us: u32,
-        period_us: u32,
-        generation: u32,
-    },
+enum Waveform { Level(bool), Train { width_us: u32, period_us: u32, generation: u32 } }
+
+/// Owns the ADC separately so conversion does not block GPIO interrupt access.
+pub struct Adc(hal::Adc);
+impl Adc {
+    pub fn sample(&mut self) -> [u16; 3] {
+        let base = pac::ADC::ptr() as *mut u32;
+        core::array::from_fn(|channel| unsafe {
+            // ADC CS: select channel and start a conversion; READY marks completion.
+            let cs = core::ptr::read_volatile(base);
+            core::ptr::write_volatile(base, (cs & !(7 << 12)) | ((channel as u32) << 12) | (1 << 2));
+            while core::ptr::read_volatile(base) & (1 << 8) == 0 {}
+            core::ptr::read_volatile(base.add(1)) as u16 & 0x0fff
+        })
+    }
+
 }
 
-struct PwmOutput {
-    pwm: Pwm<'static>,
-    waveform: Waveform,
-}
+/// Input pins retained separately from output and ADC ownership.
+pub struct Inputs([Input; 5]);
+impl Inputs {
+    pub fn inputs(&self) -> u8 {
+        let levels = unsafe { core::ptr::read_volatile((pac::SIO::ptr() as *const u8).add(4) as *const u32) };
+        [2, 3, 12, 13, 14].into_iter().enumerate().fold(0, |bits, (i, pin)| bits | ((((levels >> pin) & 1) as u8) << i))
+    }
 
-impl PwmOutput {
-    fn new(pwm: Pwm<'static>) -> Self {
-        Self {
-            pwm,
-            waveform: Waveform::Level(false),
+    pub fn clear_edges(&self) {
+        for pin in &self.0 {
+            pin.clear_interrupt(Interrupt::EdgeLow);
+            pin.clear_interrupt(Interrupt::EdgeHigh);
         }
     }
 
-    fn drive(&mut self, waveform: Waveform) {
-        if self.waveform == waveform {
-            return;
-        }
-        self.waveform = waveform;
-
-        let mut config = match waveform {
-            Waveform::Level(high) => static_pwm(high),
-            Waveform::Train {
-                width_us,
-                period_us,
-                ..
-            } => train_pwm(width_us, period_us),
-        };
-        config.enable = false;
-
-        // TOP and compare writes take effect immediately while the slice is stopped.
-        PwmBatch::set_enabled(false, |batch| batch.enable(&self.pwm));
-        self.pwm.set_config(&config);
-        self.pwm.set_counter(config.top);
-        PwmBatch::set_enabled(true, |batch| batch.enable(&self.pwm));
-    }
-}
-
-fn static_pwm(high: bool) -> Config {
-    let mut config = Config::default();
-    config.top = 0;
-    config.compare_a = u16::from(high);
-    config
-}
-
-fn train_pwm(width_us: u32, period_us: u32) -> Config {
-    if width_us == 0 || width_us > period_us {
-        return static_pwm(false);
-    }
-    if width_us == period_us {
-        return static_pwm(true);
-    }
-
-    let clock_hz = u64::from(clk_sys_freq());
-    let period_cycles = u64::from(period_us) * clock_hz / 1_000_000;
-    // Leave room for TOP + 1 in the 16-bit compare register.
-    let divider = period_cycles.div_ceil(u64::from(u16::MAX));
-    if divider == 0 || divider > u64::from(u8::MAX) {
-        return static_pwm(false);
-    }
-    let width_cycles = u64::from(width_us) * clock_hz / 1_000_000;
-    let mut config = Config::default();
-    config.divider = (divider as u8).into();
-    config.top = (period_cycles / divider - 1) as u16;
-    config.compare_a = (width_cycles / divider) as u16;
-    config
 }

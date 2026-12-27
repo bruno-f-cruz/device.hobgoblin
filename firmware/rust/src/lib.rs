@@ -65,6 +65,20 @@ impl DeviceHandlers for Hobgoblin {
 }
 
 impl Hobgoblin {
+    /// Record an input bank snapshot at the interrupt capture timestamp.
+    /// The first snapshot after entering Active establishes a baseline.
+    pub fn capture_inputs<const N: usize>(
+        &mut self,
+        events: &mut Events<'_, Notification, N>,
+        inputs: u8,
+    ) {
+        if self.sampling.is_some()
+            && self.inputs.replace(inputs).is_some_and(|last| last != inputs)
+        {
+            let _ = events.digital_input_state(inputs);
+        }
+    }
+
     /// Continue output timing in Standby. The core counts dropped events.
     pub fn service<const N: usize>(
         &mut self,
@@ -97,11 +111,8 @@ impl Hobgoblin {
         let Some(sampling) = &mut self.sampling else {
             return false;
         };
-        if self
-            .inputs
-            .replace(inputs)
-            .is_some_and(|last| last != inputs)
-        {
+        let changed = self.inputs.replace(inputs).is_some_and(|last| last != inputs);
+        if changed {
             let _ = events.digital_input_state(inputs);
         }
         sampling.poll(now)

@@ -1,131 +1,97 @@
 #![no_std]
 #![no_main]
-
 use panic_halt as _;
 
-#[rtic::app(
-    device = embassy_rp::pac,
-    peripherals = false,
-    dispatchers = [SWI_IRQ_0, SWI_IRQ_1]
-)]
-mod app {
-    use embassy_rp::interrupt::typelevel::{Binding, Handler, USBCTRL_IRQ};
-    use embassy_rp::pac::{Interrupt, NVIC_PRIO_BITS};
-    use embassy_rp::peripherals::USB;
-    use embassy_rp::usb::{Driver, InterruptHandler};
-    use embassy_time::{Instant, Timer};
-    use harp_device::runtime::Device;
-    use harp_rp::{DeviceAccess, SyncReceiver, synchronize_now};
-    use hobgoblin::{
-        Hobgoblin,
-        generated::Publish,
-        pins::{OutputLevels, Pins},
-    };
-    use rtic::Mutex;
+#[cfg(feature = "rp2040")]
+#[unsafe(link_section = ".boot2")]
+#[used]
+static BOOT2: [u8; 256] = rp2040_boot2::BOOT_LOADER_W25Q080;
+#[cfg(feature = "rp2350")]
+#[unsafe(link_section = ".start_block")]
+#[used]
+static IMAGE_DEF: harp_rp::hal::block::ImageDef = harp_rp::hal::block::ImageDef::secure_exe();
 
-    const SERVICE_WAIT_US: u64 = 10;
+macro_rules! firmware {
+    ($timer_irq:ident, $usb_timer_irq:ident, $alarm0:ty, $alarm1:ty, $timer:ident, $timer_init:ident, $usb:ident, $dpram:ident) => {
+        #[rtic::app(device = harp_rp::hal::pac)]
+        mod app {
+            use fugit::ExtU32;
+            use harp_device::runtime::Device;
+            use harp_rp::hal::{self, clocks::Clock, timer::Alarm};
+            use harp_rp::{DeviceAccess, SyncReceiver, UsbBus, UsbBusAllocator, UsbTransport};
+            use hobgoblin::{Hobgoblin, generated::Publish, pins::{Adc, Inputs, Pins, OutputLevels}};
+            use rtic::Mutex;
+            use static_cell::StaticCell;
 
-    struct UsbIrq;
-    // SAFETY: RTIC binds USBCTRL_IRQ to usb_interrupt, which calls the HAL handler.
-    unsafe impl Binding<USBCTRL_IRQ, InterruptHandler<USB>> for UsbIrq {}
-
-    struct DeviceMutex<M>(M);
-
-    impl<M: Mutex<T = Device<Hobgoblin>>> DeviceAccess<Hobgoblin> for DeviceMutex<M> {
-        fn with<R>(&mut self, f: impl FnOnce(&mut Device<Hobgoblin>) -> R) -> R {
-            self.0.lock(f)
-        }
-    }
-
-    #[shared]
-    struct Shared {
-        device: Device<Hobgoblin>,
-    }
-
-    #[local]
-    struct Local {
-        usb: Option<Driver<'static, USB>>,
-        clock: SyncReceiver,
-        pins: Pins,
-    }
-
-    #[init]
-    fn init(mut cx: init::Context) -> (Shared, Local) {
-        let (pins, usb, uart, rx) = Pins::new(embassy_rp::init(Default::default()));
-        let usb = Driver::new(usb, UsbIrq);
-        let clock = SyncReceiver::new(uart, rx);
-        let device = Device::new(Instant::now().as_micros());
-        // Inputs are polled and ADC reads are blocking, so these HAL
-        // interrupt lines have no enabled sources in this firmware.
-        embassy_rp::interrupt::InterruptExt::disable(Interrupt::DMA_IRQ_0);
-        embassy_rp::interrupt::InterruptExt::disable(Interrupt::IO_IRQ_BANK0);
-
-        // The HAL timer wakes the service and USB workers.
-        #[cfg(feature = "rp2040")]
-        let timer = Interrupt::TIMER_IRQ_0;
-        #[cfg(feature = "rp2350")]
-        let timer = Interrupt::TIMER0_IRQ_0;
-        let alarm_priority = ((1_u8 << NVIC_PRIO_BITS) - 3) << (8 - NVIC_PRIO_BITS);
-        // SAFETY: RTIC keeps interrupts disabled in init. The HAL owns this IRQ.
-        unsafe { cx.core.NVIC.set_priority(timer, alarm_priority) };
-
-        service::spawn().unwrap();
-        usb_worker::spawn().unwrap();
-        (
-            Shared { device },
-            Local {
-                usb: Some(usb),
-                clock,
-                pins,
-            },
-        )
-    }
-
-    #[task(binds = UART1_IRQ, priority = 4, local = [clock])]
-    fn clock_interrupt(cx: clock_interrupt::Context) {
-        cx.local.clock.on_interrupt();
-    }
-
-    #[task(binds = USBCTRL_IRQ, priority = 2)]
-    fn usb_interrupt(_: usb_interrupt::Context) {
-        // SAFETY: This function runs only as the bound USBCTRL_IRQ handler.
-        unsafe { <InterruptHandler<USB> as Handler<USBCTRL_IRQ>>::on_interrupt() };
-    }
-
-    #[task(priority = 2, shared = [device], local = [pins])]
-    async fn service(mut cx: service::Context) {
-        let pins = cx.local.pins;
-        loop {
-            let (outputs, sample_due) = cx.shared.device.lock(|device| {
-                let now = synchronize_now(device);
-                let inputs = pins.inputs();
-                device.service(now, |app, events| {
-                    let sample_due = app.service_io(events, inputs);
-                    (OutputLevels::from_outputs(&app.outputs), sample_due)
-                })
-            });
-            pins.drive(outputs);
-
-            if sample_due {
-                let captured = cx.shared.device.lock(|device| {
-                    let now = synchronize_now(device);
-                    device.capture(now)
-                });
-                let samples = pins.sample();
+            static USB_BUS: StaticCell<UsbBusAllocator<UsbBus>> = StaticCell::new();
+            struct DeviceMutex<M>(M);
+            impl<M: Mutex<T = Device<Hobgoblin>>> DeviceAccess<Hobgoblin> for DeviceMutex<M> {
+                fn with<R>(&mut self, f: impl FnOnce(&mut Device<Hobgoblin>) -> R) -> R { self.0.lock(f) }
+            }
+            #[shared]
+            struct Shared { device: Device<Hobgoblin>, pins: Pins, inputs: Inputs }
+            #[local]
+            struct Local { sync: SyncReceiver, usb: UsbTransport<'static>, alarm: $alarm0, usb_alarm: $alarm1, adc: Adc }
+            #[init]
+            fn init(cx: init::Context) -> (Shared, Local) {
+                let mut p = cx.device;
+                let mut watchdog = hal::Watchdog::new(p.WATCHDOG);
+                let clocks = hal::clocks::init_clocks_and_plls(12_000_000, p.XOSC, p.CLOCKS, p.PLL_SYS, p.PLL_USB, &mut p.RESETS, &mut watchdog).ok().unwrap();
+                let mut timer = hal::Timer::$timer_init(p.$timer, &mut p.RESETS, &clocks);
+                let sio = hal::Sio::new(p.SIO);
+                let raw_pins = hal::gpio::Pins::new(p.IO_BANK0, p.PADS_BANK0, sio.gpio_bank0, &mut p.RESETS);
+                let (pins, rx, adc, inputs) = Pins::new(raw_pins, p.ADC, p.PWM, &mut p.RESETS, clocks.system_clock.freq().to_Hz());
+                let sync = SyncReceiver::new(p.UART1, rx, clocks.peripheral_clock.freq(), &mut p.RESETS);
+                let bus = USB_BUS.init(UsbBusAllocator::new(UsbBus::new(p.$usb, p.$dpram, clocks.usb_clock, true, &mut p.RESETS)));
+                let usb = UsbTransport::new::<Hobgoblin>(bus);
+                let mut alarm = timer.alarm_0().unwrap();
+                alarm.schedule(10.micros()).unwrap();
+                alarm.enable_interrupt();
+                let mut usb_alarm = timer.alarm_1().unwrap();
+                usb_alarm.schedule(200.micros()).unwrap();
+                usb_alarm.enable_interrupt();
+                (Shared { device: Device::new(harp_rp::now_us()), pins, inputs }, Local { sync, usb, alarm, usb_alarm, adc })
+            }
+            #[task(binds = UART1_IRQ, priority = 4, local = [sync])]
+            fn clock_interrupt(cx: clock_interrupt::Context) { cx.local.sync.on_interrupt(); }
+            #[task(binds = IO_IRQ_BANK0, priority = 3, shared = [device, inputs])]
+            fn input_interrupt(mut cx: input_interrupt::Context) {
+                let levels = cx.shared.inputs.lock(|pins| { let levels = pins.inputs(); pins.clear_edges(); levels });
                 cx.shared.device.lock(|device| {
-                    let now = synchronize_now(device);
-                    device.service(now, |_, events| {
-                        let _ = events.at(captured).analog_data(samples);
-                    });
+                    let now = harp_rp::synchronize_now(device);
+                    let captured = device.capture(now);
+                    device.service(now, |app, events| app.capture_inputs(&mut events.at(captured), levels));
                 });
             }
-            Timer::after_micros(SERVICE_WAIT_US).await;
+            #[task(binds = $timer_irq, priority = 2, local = [alarm, adc], shared = [device, pins, inputs])]
+            fn service_timer(mut cx: service_timer::Context) {
+                cx.local.alarm.clear_interrupt();
+                let inputs = cx.shared.inputs.lock(|pins| pins.inputs());
+                let (outputs, sample_due) = cx.shared.device.lock(|device| {
+                    let now = harp_rp::synchronize_now(device);
+                    device.service(now, |app, events| { let sample_due = app.service_io(events, inputs); (OutputLevels::from_outputs(&app.outputs), sample_due) })
+                });
+                cx.shared.pins.lock(|pins| pins.drive(outputs));
+                if sample_due {
+                    let captured = cx.shared.device.lock(|device| device.capture(harp_rp::now_us()));
+                    let samples = cx.local.adc.sample();
+                    cx.shared.device.lock(|device| {
+                        let now = harp_rp::synchronize_now(device);
+                        device.service(now, |_, events| { let _ = events.at(captured).analog_data(samples); });
+                    });
+                }
+                cx.local.alarm.schedule(10.micros()).unwrap();
+            }
+            #[task(binds = $usb_timer_irq, priority = 1, local = [usb, usb_alarm], shared = [device])]
+            fn usb_timer(cx: usb_timer::Context) {
+                cx.local.usb_alarm.clear_interrupt();
+                if let Some(action) = cx.local.usb.poll(&mut DeviceMutex(cx.shared.device)) { harp_rp::reset(action); }
+                cx.local.usb_alarm.schedule(200.micros()).unwrap();
+            }
         }
-    }
-
-    #[task(priority = 1, shared = [device], local = [usb])]
-    async fn usb_worker(cx: usb_worker::Context) {
-        let usb = cx.local.usb.take().unwrap();
-        harp_rp::run_usb_with(usb, DeviceMutex(cx.shared.device)).await;
-    }
+    };
 }
+#[cfg(feature = "rp2040")]
+firmware!(TIMER_IRQ_0, TIMER_IRQ_1, hal::timer::Alarm0, hal::timer::Alarm1, TIMER, new, USBCTRL_REGS, USBCTRL_DPRAM);
+#[cfg(feature = "rp2350")]
+firmware!(TIMER0_IRQ_0, TIMER0_IRQ_1, hal::timer::Alarm0<hal::timer::CopyableTimer0>, hal::timer::Alarm1<hal::timer::CopyableTimer0>, TIMER0, new_timer0, USB, USB_DPRAM);

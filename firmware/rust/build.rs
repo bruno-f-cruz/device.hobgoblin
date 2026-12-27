@@ -23,12 +23,10 @@ fn main() {
     } else {
         "MEMORY { BOOT2 : ORIGIN = 0x10000000, LENGTH = 256
                   FLASH : ORIGIN = 0x10000100, LENGTH = 2M - 256
-                  RAM : ORIGIN = 0x20000000, LENGTH = 264K }"
+                  RAM : ORIGIN = 0x20000000, LENGTH = 264K }
+         SECTIONS { .boot2 ORIGIN(BOOT2) : { KEEP(*(.boot2)); } > BOOT2 } INSERT BEFORE .text;"
     };
     fs::write(out.join("memory.x"), memory).unwrap();
     println!("cargo:rustc-link-search={}", out.display());
     println!("cargo:rustc-link-arg=-Tlink.x");
-    if cfg!(feature = "rp2040") {
-        println!("cargo:rustc-link-arg=-Tlink-rp.x");
-    }
 }
