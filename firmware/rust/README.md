@@ -40,7 +40,7 @@ The delayed example submits a captured sample for transmission at least 500 us a
 
 ## Device contract
 
-The device reports WhoAmI 123, firmware 0.2.0, hardware 1.0.0, and a SHA-1 of the normalized device.yml. Application access follows device.yml. Event-only and write-only registers do not appear in a register dump.
+The device reports WhoAmI 123, firmware 0.2.0, hardware 1.0.0, and a SHA-1 of the normalized device.yml. Every application register can be read and appears in a register dump, as in the C++ firmware. Registers 33 through 35 return the last mask written, and register 36 returns the output levels, including running pulse trains. Register 37 returns the latest published sample, or zeros before the first. A pulse train register returns a zero width once its train stops.
 
 | Addresses | Function |
 | --- | --- |

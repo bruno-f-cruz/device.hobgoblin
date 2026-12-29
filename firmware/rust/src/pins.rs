@@ -187,13 +187,22 @@ impl Adc {
     }
 }
 
+/// Levels at every GPIO pin, including pins driven by PWM.
+fn gpio_levels() -> u32 {
+    // SAFETY: GPIO_IN is a read-only SIO register at offset 4 on both chips.
+    unsafe { core::ptr::read_volatile((pac::SIO::ptr() as *const u8).add(4) as *const u32) }
+}
+
+/// Pin levels of GP15 through GP22.
+pub fn output_levels() -> u8 {
+    (gpio_levels() >> 15) as u8
+}
+
 /// Input pins retained separately from output and ADC ownership.
 pub struct Inputs([Input; 5]);
 impl Inputs {
     pub fn inputs(&self) -> u8 {
-        let levels = unsafe {
-            core::ptr::read_volatile((pac::SIO::ptr() as *const u8).add(4) as *const u32)
-        };
+        let levels = gpio_levels();
         [2, 3, 12, 13, 14]
             .into_iter()
             .enumerate()

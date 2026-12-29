@@ -20,18 +20,62 @@ pub struct Hobgoblin {
     pub outputs: pulse::Outputs,
     inputs: Option<u8>,
     sampling: Option<Interval>,
+    last_set: u8,
+    last_clear: u8,
+    last_toggle: u8,
+    analog: [u16; 3],
 }
 
 impl DeviceHandlers for Hobgoblin {
+    fn read_digital_input_state(&self) -> u8 {
+        self.inputs.unwrap_or_default()
+    }
+
+    fn read_digital_output_set(&self) -> u8 {
+        self.last_set
+    }
+
+    fn read_digital_output_clear(&self) -> u8 {
+        self.last_clear
+    }
+
+    fn read_digital_output_toggle(&self) -> u8 {
+        self.last_toggle
+    }
+
+    /// Lines running a hardware PWM train report the level at the pin.
+    fn read_digital_output_state(&self) -> u8 {
+        #[cfg(target_os = "none")]
+        let pins = pins::output_levels();
+        #[cfg(not(target_os = "none"))]
+        let pins = 0;
+        self.outputs.level() | (pins & self.outputs.hardware_mask())
+    }
+
+    fn read_analog_data(&self) -> [u16; 3] {
+        self.analog
+    }
+
+    fn read_pulse_train(&self, line: Output) -> PulseTrain {
+        self.outputs.params(line as usize).into()
+    }
+
+    fn read_pulse_event_enable(&self) -> u8 {
+        self.outputs.event_mask()
+    }
+
     fn digital_output_set(&mut self, mask: u8) {
+        self.last_set = mask;
         self.outputs.set(mask);
     }
 
     fn digital_output_clear(&mut self, mask: u8) {
+        self.last_clear = mask;
         self.outputs.clear(mask);
     }
 
     fn digital_output_toggle(&mut self, mask: u8) {
+        self.last_toggle = mask;
         self.outputs.toggle(mask);
     }
 
@@ -91,8 +135,18 @@ impl Hobgoblin {
     ) {
         self.capture_inputs(events, inputs);
         if self.service_io(events) {
-            let _ = events.analog_data(adc());
+            self.publish_analog(events, adc());
         }
+    }
+
+    /// Publish ADC samples and keep them for reads of the register.
+    pub fn publish_analog<const N: usize>(
+        &mut self,
+        events: &mut Events<'_, Notification, N>,
+        samples: [u16; 3],
+    ) {
+        self.analog = samples;
+        let _ = events.analog_data(samples);
     }
 
     /// Service outputs. Returns true when ADC

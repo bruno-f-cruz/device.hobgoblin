@@ -66,8 +66,17 @@ impl Output {
     }
 }
 
-/// Callbacks for writeable application registers. False rejects the write.
+/// Callbacks for the application registers. Every register can be read.
+/// A write callback that returns false rejects the write.
 pub trait DeviceHandlers {
+    fn read_digital_input_state(&self) -> u8;
+    fn read_digital_output_set(&self) -> u8;
+    fn read_digital_output_clear(&self) -> u8;
+    fn read_digital_output_toggle(&self) -> u8;
+    fn read_digital_output_state(&self) -> u8;
+    fn read_analog_data(&self) -> [u16; 3];
+    fn read_pulse_train(&self, line: Output) -> PulseTrain;
+    fn read_pulse_event_enable(&self) -> u8;
     fn digital_output_set(&mut self, mask: u8);
     fn digital_output_clear(&mut self, mask: u8);
     fn digital_output_toggle(&mut self, mask: u8);
@@ -142,6 +151,10 @@ impl<const N: usize> Publish for Events<'_, Notification, N> {
     }
 }
 
+fn read_train<const I: usize>(state: &mut Board) -> Applied<[u32; 3]> {
+    <[u32; 3]>::from(state.app.read_pulse_train(Output::ALL[I])).into()
+}
+
 fn train<const I: usize>(state: &mut Board, value: [u32; 3]) -> Applied<[u32; 3]> {
     let now = state.counter_us();
     if state.app.pulse_train(Output::ALL[I], value.into(), now) {
@@ -152,12 +165,12 @@ fn train<const I: usize>(state: &mut Board, value: [u32; 3]) -> Applied<[u32; 3]
 }
 
 macro_rules! output {
-    ($addr:literal, $method:ident) => {
+    ($addr:literal, $read:ident, $method:ident) => {
         Register::new(
             $addr,
             const {
                 &Handlers::new(
-                    None,
+                    Some(|s: &mut Board| s.app.$read().into()),
                     Some(|s: &mut Board, mask: u8| {
                         s.app.$method(mask);
                         mask.into()
@@ -172,7 +185,7 @@ macro_rules! pulse_train {
     ($index:literal) => {
         Register::new(
             38 + $index,
-            const { &Handlers::new(None, Some(train::<$index>)) },
+            const { &Handlers::new(Some(read_train::<$index>), Some(train::<$index>)) },
         )
     };
 }
@@ -200,12 +213,23 @@ impl Application for Hobgoblin {
         Identity::new(123, version)
     };
     const REGISTERS: &'static [Register<'static, Board>] = &device_registers![
-        Register::new(32, const { &Handlers::<Board, u8>::new(None, None) }),
-        output!(33, digital_output_set),
-        output!(34, digital_output_clear),
-        output!(35, digital_output_toggle),
-        output!(36, digital_output_state),
-        Register::new(37, const { &Handlers::<Board, [u16; 3]>::new(None, None) }),
+        Register::new(
+            32,
+            const {
+                &Handlers::new(
+                    Some(|s: &mut Board| s.app.read_digital_input_state().into()),
+                    None,
+                )
+            }
+        ),
+        output!(33, read_digital_output_set, digital_output_set),
+        output!(34, read_digital_output_clear, digital_output_clear),
+        output!(35, read_digital_output_toggle, digital_output_toggle),
+        output!(36, read_digital_output_state, digital_output_state),
+        Register::new(
+            37,
+            const { &Handlers::new(Some(|s: &mut Board| s.app.read_analog_data().into()), None) }
+        ),
         pulse_train!(0),
         pulse_train!(1),
         pulse_train!(2),
@@ -214,7 +238,15 @@ impl Application for Hobgoblin {
         pulse_train!(5),
         pulse_train!(6),
         pulse_train!(7),
-        Register::new(46, const { &Handlers::new(None, Some(enable)) }),
+        Register::new(
+            46,
+            const {
+                &Handlers::new(
+                    Some(|s: &mut Board| s.app.read_pulse_event_enable().into()),
+                    Some(enable),
+                )
+            }
+        ),
     ];
 
     fn mode_changed(&mut self, active: bool, now: u64) {

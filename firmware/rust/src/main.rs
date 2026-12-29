@@ -29,7 +29,6 @@ macro_rules! firmware {
             use harp_rp::{DeviceAccess, SyncReceiver, UsbBus, UsbBusAllocator, UsbTransport};
             use hobgoblin::{
                 Hobgoblin,
-                generated::Publish,
                 marker::Marker,
                 pins::{Adc, Inputs, MarkerPin, OutputLevels, Pins},
             };
@@ -124,7 +123,7 @@ macro_rules! firmware {
                     let samples = cx.local.adc.sample();
                     cx.shared.device.lock(|device| {
                         let now = harp_rp::synchronize_now(device);
-                        device.service(now, |_, events| { let _ = events.at(captured).analog_data(samples); });
+                        device.service(now, |app, events| app.publish_analog(&mut events.at(captured), samples));
                     });
                 }
                 cx.local.alarm.schedule(10.micros()).unwrap();

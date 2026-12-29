@@ -27,32 +27,96 @@ fn event(device: &mut Link, address: u8) -> Frame<'_> {
 }
 
 #[test]
-fn reports_identity_and_obeys_declared_access() {
+fn reports_identity_and_rejects_writes_to_event_registers() {
     let mut device = Link::new(0);
     let id = exchange(&mut device, &[1, 4, 0, 255, 2]);
     assert_eq!(id.payload.as_bytes(), &[123, 0]);
-    for address in 32..=46 {
-        let ty = match address {
-            37 => 2,
-            38..=45 => 4,
-            _ => 1,
-        };
-        assert!(
-            exchange(&mut device, &[1, 4, address, 255, ty])
-                .message_type
-                .error
-        );
+    for request in [
+        &[2, 5, 32, 255, 1, 1][..],
+        &[2, 10, 37, 255, 2, 1, 0, 1, 0, 1, 0],
+    ] {
+        assert!(exchange(&mut device, request).message_type.error);
     }
-    assert!(
-        exchange(&mut device, &[2, 5, 32, 255, 1, 1])
-            .message_type
-            .error
-    );
     for (addr, mask, expected) in [(36, 3, 3), (33, 4, 7), (34, 1, 6), (35, 2, 4)] {
         let reply = exchange(&mut device, &[2, 5, addr, 255, 1, mask]);
         assert_eq!(reply.payload.as_bytes(), &[mask]);
         assert_eq!(device.app().outputs.level(), expected);
     }
+}
+
+fn read(device: &mut Link, address: u8) -> Vec<u8> {
+    let ty = match address {
+        37 => 2,
+        38..=45 => 4,
+        _ => 1,
+    };
+    let reply = exchange(device, &[1, 4, address, 255, ty]);
+    assert!(!reply.message_type.error, "register {address}");
+    reply.payload.as_bytes().to_vec()
+}
+
+#[test]
+fn every_register_reads_its_current_value() {
+    let mut device = Link::new(0);
+    for address in 32..=36 {
+        assert_eq!(read(&mut device, address), [0]);
+    }
+    assert_eq!(read(&mut device, 37), [0; 6]);
+    for address in 38..=45 {
+        assert_eq!(read(&mut device, address), [0; 12]);
+    }
+    assert_eq!(read(&mut device, 46), [255]);
+
+    exchange(&mut device, &[2, 5, 10, 255, 1, 1]);
+    tick(&mut device, 0, 0);
+    tick(&mut device, 80_000, 17);
+    assert_eq!(read(&mut device, 32), [17]);
+    assert_eq!(read(&mut device, 37), [1, 0, 2, 0, 255, 15]);
+
+    for (address, mask, level) in [(36, 3, 3), (33, 4, 7), (34, 1, 6), (35, 2, 4)] {
+        exchange(&mut device, &[2, 5, address, 255, 1, mask]);
+        assert_eq!(read(&mut device, address), [mask]);
+        assert_eq!(read(&mut device, 36), [level]);
+    }
+
+    exchange(&mut device, &[2, 5, 46, 255, 1, 0x7f]);
+    assert_eq!(read(&mut device, 46), [0x7f]);
+    let start = [2, 16, 45, 255, 4, 100, 0, 0, 0, 232, 3, 0, 0, 1, 0, 0, 0];
+    exchange(&mut device, &start);
+    assert_eq!(read(&mut device, 45), start[5..]);
+    let mut invalid = start;
+    invalid[9] = 1;
+    invalid[10] = 0;
+    assert!(exchange(&mut device, &invalid).message_type.error);
+    assert_eq!(read(&mut device, 45), start[5..]);
+    tick(&mut device, 80_000, 17);
+    tick(&mut device, 80_100, 17);
+    assert_eq!(
+        read(&mut device, 45),
+        [0, 0, 0, 0, 232, 3, 0, 0, 1, 0, 0, 0]
+    );
+
+    // Standby resets the outputs and keeps the last commands and samples.
+    exchange(&mut device, &[2, 5, 10, 255, 1, 0]);
+    assert_eq!(read(&mut device, 33), [4]);
+    assert_eq!(read(&mut device, 36), [0]);
+    assert_eq!(read(&mut device, 37), [1, 0, 2, 0, 255, 15]);
+    assert_eq!(read(&mut device, 45), [0; 12]);
+    assert_eq!(read(&mut device, 46), [255]);
+}
+
+#[test]
+fn dump_includes_every_application_register() {
+    let mut device = Link::new(0);
+    exchange(&mut device, &[2, 5, 10, 255, 1, 8]);
+    let mut addresses = Vec::new();
+    while let Some(bytes) = device.next_dump(0) {
+        let frame = decode_prefix(bytes).unwrap().0;
+        assert!(!frame.message_type.error);
+        addresses.push(frame.address);
+    }
+    let expected: Vec<u8> = (0..=19).chain(32..=46).collect();
+    assert_eq!(addresses, expected);
 }
 
 #[test]

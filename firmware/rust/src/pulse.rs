@@ -157,6 +157,22 @@ impl Outputs {
         rate
     }
 
+    /// The last accepted parameters, with a zero width once the train stops.
+    pub fn params(&self, index: usize) -> [u32; 3] {
+        self.trains[index].params
+    }
+
+    pub fn event_mask(&self) -> u8 {
+        self.event_mask
+    }
+
+    /// Lines currently driven by a hardware PWM train.
+    pub fn hardware_mask(&self) -> u8 {
+        (0..OUTPUTS)
+            .filter(|&index| self.hardware(index).is_some())
+            .fold(0, |mask, index| mask | (1 << index))
+    }
+
     pub fn hardware(&self, index: usize) -> Option<[u32; 3]> {
         let train = self.trains.get(index)?;
         (train.running() && train.params[1] < MIN_SOFTWARE_PERIOD).then_some(train.params)
@@ -303,6 +319,7 @@ mod tests {
             assert_eq!(outputs.train(index, [5, 10, 0], 0), supported);
             assert_eq!(outputs.hardware(index), supported.then_some([5, 10, 0]));
         }
+        assert_eq!(outputs.hardware_mask(), HARDWARE_MASK);
         assert!(!outputs.train(3, [5, 9, 0], 0));
         assert!(!outputs.train(3, [5, 10, 1], 0));
         assert!(!outputs.train(3, [11, 10, 0], 0));
