@@ -47,7 +47,7 @@ fn reports_identity_and_rejects_writes_to_event_registers() {
 fn read(device: &mut Link, address: u8) -> Vec<u8> {
     let ty = match address {
         37 => 2,
-        38..=45 => 4,
+        38..=45 | 47 => 4,
         _ => 1,
     };
     let reply = exchange(device, &[1, 4, address, 255, ty]);
@@ -106,6 +106,26 @@ fn every_register_reads_its_current_value() {
 }
 
 #[test]
+fn time_code_baud_rate_starts_at_1000_and_zero_turns_it_off() {
+    let mut device = Link::new(0);
+    // Without the output, as in this host build, the register reads zero.
+    assert_eq!(read(&mut device, 47), 0u32.to_le_bytes());
+    device.enable_time_code();
+    assert_eq!(read(&mut device, 47), 1000u32.to_le_bytes());
+    assert_eq!(device.next_time_code(0).unwrap().baud_rate, 1000);
+
+    for (rate, accepted) in [(9600, true), (0, true), (99, false), (10_001, false)] {
+        let mut request = vec![2, 8, 47, 255, 4];
+        request.extend(u32::to_le_bytes(rate));
+        let error = exchange(&mut device, &request).message_type.error;
+        assert_eq!(error, !accepted, "rate {rate}");
+        let expected = if accepted { rate } else { 0 };
+        assert_eq!(read(&mut device, 47), expected.to_le_bytes());
+    }
+    assert!(device.next_time_code(0).is_none());
+}
+
+#[test]
 fn dump_includes_every_application_register() {
     let mut device = Link::new(0);
     exchange(&mut device, &[2, 5, 10, 255, 1, 8]);
@@ -115,7 +135,7 @@ fn dump_includes_every_application_register() {
         assert!(!frame.message_type.error);
         addresses.push(frame.address);
     }
-    let expected: Vec<u8> = (0..=19).chain(32..=46).collect();
+    let expected: Vec<u8> = (0..=19).chain(32..=47).collect();
     assert_eq!(addresses, expected);
 }
 

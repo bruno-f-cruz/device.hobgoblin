@@ -198,6 +198,14 @@ fn enable(state: &mut Board, mask: u8) -> Applied<u8> {
     }
 }
 
+/// The core validates the rate and applies it from the next packet.
+fn time_code_baud_rate(state: &mut Board, rate: u32) -> Applied<u32> {
+    match state.set_time_code_baud_rate(rate) {
+        Ok(()) => rate.into(),
+        Err(_) => Applied::error(),
+    }
+}
+
 impl Application for Hobgoblin {
     type Message = Notification;
 
@@ -244,6 +252,15 @@ impl Application for Hobgoblin {
                 &Handlers::new(
                     Some(|s: &mut Board| s.app.read_pulse_event_enable().into()),
                     Some(enable),
+                )
+            }
+        ),
+        Register::new(
+            47,
+            const {
+                &Handlers::new(
+                    Some(|s: &mut Board| s.time_code_baud_rate().into()),
+                    Some(time_code_baud_rate),
                 )
             }
         ),

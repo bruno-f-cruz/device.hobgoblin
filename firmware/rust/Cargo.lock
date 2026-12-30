@@ -357,7 +357,7 @@ dependencies = [
 [[package]]
 name = "harp-device"
 version = "0.1.0"
-source = "git+https://github.com/bruno-f-cruz/core.rust?rev=e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090#e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090"
+source = "git+https://github.com/bruno-f-cruz/core.rust?rev=1fa5136023dbeda9fbc67d3045b08014f457ac93#1fa5136023dbeda9fbc67d3045b08014f457ac93"
 dependencies = [
  "harp-protocol",
 ]
@@ -365,17 +365,18 @@ dependencies = [
 [[package]]
 name = "harp-protocol"
 version = "0.1.0"
-source = "git+https://github.com/bruno-f-cruz/core.rust?rev=e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090#e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090"
+source = "git+https://github.com/bruno-f-cruz/core.rust?rev=1fa5136023dbeda9fbc67d3045b08014f457ac93#1fa5136023dbeda9fbc67d3045b08014f457ac93"
 
 [[package]]
 name = "harp-rp"
 version = "0.1.0"
-source = "git+https://github.com/bruno-f-cruz/core.rust?rev=e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090#e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090"
+source = "git+https://github.com/bruno-f-cruz/core.rust?rev=1fa5136023dbeda9fbc67d3045b08014f457ac93#1fa5136023dbeda9fbc67d3045b08014f457ac93"
 dependencies = [
  "cortex-m",
  "critical-section",
  "harp-device",
  "harp-protocol",
+ "pio",
  "rp2040-hal",
  "rp235x-hal",
  "usb-device",

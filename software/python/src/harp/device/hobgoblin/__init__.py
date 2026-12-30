@@ -37,6 +37,7 @@ __all__ = [
     "PulseTrainGP21Payload",
     "PulseTrainGP22Payload",
     "PulseEventEnablePayload",
+    "TimeCodeBaudRatePayload",
     "DigitalInputState",
     "DigitalOutputSet",
     "DigitalOutputClear",
@@ -52,6 +53,7 @@ __all__ = [
     "PulseTrainGP21",
     "PulseTrainGP22",
     "PulseEventEnable",
+    "TimeCodeBaudRate",
     "REGISTER_MAP",
 ]
 
@@ -278,6 +280,12 @@ class PulseEventEnablePayload(AnonymousPayload[np.uint8]):
     )
 
 
+class TimeCodeBaudRatePayload(AnonymousPayload[np.uint32]):
+    """Represents the TimeCodeBaudRate payload."""
+
+    __value__: np.uint32 = Field(IdentityConverter(np.uint32), default=np.uint32(1000))
+
+
 class DigitalInputState(RegisterBase[DigitalInputs]):
     """Reflects the state of the digital input lines."""
 
@@ -398,6 +406,14 @@ class PulseEventEnable(RegisterBase[DigitalOutputs]):
     payload_class = PulseEventEnablePayload
 
 
+class TimeCodeBaudRate(RegisterBase[np.uint32]):
+    """Specifies the baud rate of the Harp time code output on GP10, from 100 to 10000. A value of zero turns the output off."""
+
+    address: ClassVar[int] = 47
+    payload_type: ClassVar[PayloadType] = PayloadType.U32
+    payload_class = TimeCodeBaudRatePayload
+
+
 REGISTER_MAP: dict[int, type[RegisterBase[Any]]] = {
     **_CORE_REGISTER_MAP,
     32: DigitalInputState,
@@ -415,4 +431,5 @@ REGISTER_MAP: dict[int, type[RegisterBase[Any]]] = {
     44: PulseTrainGP21,
     45: PulseTrainGP22,
     46: PulseEventEnable,
+    47: TimeCodeBaudRate,
 }

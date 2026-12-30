@@ -20,11 +20,11 @@ rp2040 = ["harp-rp/rp2040", "rtic/thumbv6-backend", "dep:rp2040-boot2"]
 rp2350 = ["harp-rp/rp2350", "rtic/thumbv8main-backend"]
 
 [dependencies]
-harp-device = { git = "https://github.com/bruno-f-cruz/core.rust", rev = "e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090" }
-harp-protocol = { git = "https://github.com/bruno-f-cruz/core.rust", rev = "e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090" }
+harp-device = { git = "https://github.com/bruno-f-cruz/core.rust", rev = "1fa5136023dbeda9fbc67d3045b08014f457ac93" }
+harp-protocol = { git = "https://github.com/bruno-f-cruz/core.rust", rev = "1fa5136023dbeda9fbc67d3045b08014f457ac93" }
 
 [target.'cfg(target_os = "none")'.dependencies]
-harp-rp = { git = "https://github.com/bruno-f-cruz/core.rust", rev = "e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090", default-features = false }
+harp-rp = { git = "https://github.com/bruno-f-cruz/core.rust", rev = "1fa5136023dbeda9fbc67d3045b08014f457ac93", default-features = false }
 cortex-m-rt = "0.7.5"
 cortex-m = "0.7.7"
 embedded-hal = "1"
