@@ -27,7 +27,7 @@
           "{articles,reference,tutorials,examples}/**/*.md",
           "{articles,reference,tutorials,examples}/**/toc.yml"
         ],
-        "exclude": "README.md"
+        "exclude": ["README.md", "HOBGOBLIN-DASHBOARD-PLAN.md"]
       },
       {
         "src": "../artifacts/docs/api/",
