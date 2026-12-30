@@ -40,9 +40,6 @@ export function attach(root) {
     plot.theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     plots.set(root, plot);
     draw(plot);
-    document.fonts.ready.then(() => {
-        if (plots.get(root) === plot) draw(plot);
-    });
 }
 
 export function detach(root) {
