@@ -357,6 +357,7 @@ dependencies = [
 [[package]]
 name = "harp-device"
 version = "0.1.0"
+source = "git+https://github.com/bruno-f-cruz/core.rust?rev=e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090#e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090"
 dependencies = [
  "harp-protocol",
 ]
@@ -364,10 +365,12 @@ dependencies = [
 [[package]]
 name = "harp-protocol"
 version = "0.1.0"
+source = "git+https://github.com/bruno-f-cruz/core.rust?rev=e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090#e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090"
 
 [[package]]
 name = "harp-rp"
 version = "0.1.0"
+source = "git+https://github.com/bruno-f-cruz/core.rust?rev=e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090#e24e471fbdc5c4c84c58b9b8ffae7e22f71e0090"
 dependencies = [
  "cortex-m",
  "critical-section",

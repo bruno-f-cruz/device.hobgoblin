@@ -4,12 +4,11 @@ Experimental firmware for hardware 1.0. The existing C++ build remains available
 
 ## Build
 
-Use stable Rust and an authorized private `rust-core` checkout alongside `device.hobgoblin`. The firmware uses path dependencies from the sibling checkout.
+Use stable Rust. Cargo downloads the Harp core from [core.rust](https://github.com/bruno-f-cruz/core.rust), at the revision set in `Cargo.toml`.
 
-From this directory, select the tested core revision and build:
+From this directory:
 
 ```sh
-git -C ../../../rust-core checkout "$(cat rust-core.rev)"
 rustup target add thumbv6m-none-eabi thumbv8m.main-none-eabihf
 cargo test --locked --lib
 cargo build --locked --release --target thumbv6m-none-eabi
@@ -20,7 +19,7 @@ Each target produces an ELF named `hobgoblin` in its release directory. Choose t
 
 ## Firmware CI
 
-The Hobgoblin Rust workflow builds the scope-marker image for Pico and Pico 2 on trusted branches of the fork. Set the `RUST_CORE_READ_TOKEN` Actions secret to a token with read-only Contents access to the private core. The workflow fetches only the revision in `rust-core.rev`. Pushes to the listed branches run the workflow. Manual dispatch becomes available once the workflow is on the default branch. Run Cargo locally to inspect failures because build diagnostics can include private source excerpts.
+The Hobgoblin Rust workflow runs the tests and builds the scope-marker image for Pico and Pico 2. Pushes to the listed branches run the workflow. Manual dispatch becomes available once the workflow is on the default branch.
 
 Firmware uploads require the `PUBLISH_RUST_UF2` Actions variable to be set to `true`. The fork is public, so enable it only when the binaries are ready to share. The workflow packages the two UF2 files and prints checksums even when uploads are disabled.
 
