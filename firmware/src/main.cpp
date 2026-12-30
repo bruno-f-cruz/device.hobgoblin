@@ -95,6 +95,7 @@ struct app_regs_t
     volatile uint16_t analog_data[3];
     volatile uint32_t pulse_train[pulse_train_count][3];
     volatile uint8_t pulse_event_enable;
+    volatile uint32_t time_code_baud_rate;
 } app_regs;
 
 // Never blocks, so it is safe to call from interrupts; drops the event if full.
@@ -421,6 +422,20 @@ void write_pulse_event_enable(msg_t &msg)
     HarpCore::send_harp_reply(WRITE, msg.header.address);
 }
 
+// This firmware has no time code output, so the register stays at zero, meaning off.
+void write_time_code_baud_rate(msg_t &msg)
+{
+    uint32_t baud_rate = 0;
+    if (msg.header.payload_length() == sizeof(baud_rate))
+        memcpy(&baud_rate, msg.payload, sizeof(baud_rate)); // payload may be unaligned
+    if (msg.header.payload_length() != sizeof(baud_rate) || baud_rate != 0)
+    {
+        HarpCore::write_reg_error(msg);
+        return;
+    }
+    HarpCore::send_harp_reply(WRITE, msg.header.address);
+}
+
 bool adc_callback(repeating_timer_t *rt)
 {
     if (!HarpCore::events_enabled())
@@ -472,7 +487,9 @@ RegSpec app_reg_specs[]
     RegSpec::U32Array(&app_regs.pulse_train[7], 3,
         HarpCore::read_reg_generic, write_pulse_train),
     RegSpec::U8(&app_regs.pulse_event_enable,
-        HarpCore::read_reg_generic, write_pulse_event_enable)
+        HarpCore::read_reg_generic, write_pulse_event_enable),
+    RegSpec::U32(&app_regs.time_code_baud_rate,
+        HarpCore::read_reg_generic, write_time_code_baud_rate)
 };
 
 const size_t app_reg_count = sizeof(app_reg_specs) / sizeof(RegSpec);

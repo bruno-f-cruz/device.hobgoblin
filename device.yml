@@ -104,6 +104,13 @@ registers:
     maskType: DigitalOutputs
     defaultValue: 255
     description: Specifies the digital output lines whose pulse trains report the start of each pulse on DigitalOutputSet.
+  TimeCodeBaudRate:
+    address: 47
+    type: U32
+    access: Write
+    defaultValue: 1000
+    maxValue: 10000
+    description: Specifies the baud rate of the Harp time code output on GP10, from 100 to 10000. A value of zero turns the output off.
 bitMasks:
   DigitalInputs:
     description: Specifies the state of port digital input lines.

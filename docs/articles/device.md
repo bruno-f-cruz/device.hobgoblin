@@ -16,6 +16,7 @@ The pins are numbered as on the Raspberry Pi Pico, as printed on the Gravity: Ex
 | Digital outputs | GP15 to GP22, with hardware pulse trains on GP18, GP20 and GP22 |
 | Analog inputs | GP26, GP27, GP28, as channels 0, 1 and 2, reported at 250 Hz |
 | Harp synchronization clock input | GP5 |
+| Harp time code output | GP10, only in the experimental Rust firmware |
 
 The analog inputs are sampled continuously, and each `AnalogData` event carries the latest value of each channel.
 
@@ -34,6 +35,10 @@ Pulse trains on GP18, GP20 and GP22 run on the PWM hardware of the Pico. Without
 | Pulse events across all lines | 4000 per second |
 
 A write that would exceed a limit is rejected with a write error, and the register keeps its previous value.
+
+## Time code output
+
+The experimental [Rust firmware](https://github.com/bruno-f-cruz/device.hobgoblin/tree/feat/rust-firmware/firmware/rust) sends the [Harp time code](https://harp-tech.org/protocol/TimeCode.html) on GP10 at the start of each second, so that equipment without Harp support can record it. `TimeCodeBaudRate` sets the baud rate, from 100 to 10000, and a value of zero turns the output off. The default is 1000. In the standard firmware, which has no time code output, this register reads zero and rejects any other value.
 
 ## Firmware
 

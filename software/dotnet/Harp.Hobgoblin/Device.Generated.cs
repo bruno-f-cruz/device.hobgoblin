@@ -58,7 +58,8 @@ namespace Harp.Hobgoblin
             { 43, typeof(PulseTrainGP20) },
             { 44, typeof(PulseTrainGP21) },
             { 45, typeof(PulseTrainGP22) },
-            { 46, typeof(PulseEventEnable) }
+            { 46, typeof(PulseEventEnable) },
+            { 47, typeof(TimeCodeBaudRate) }
         };
 
         /// <summary>
@@ -326,6 +327,7 @@ namespace Harp.Hobgoblin
     /// <seealso cref="PulseTrainGP21"/>
     /// <seealso cref="PulseTrainGP22"/>
     /// <seealso cref="PulseEventEnable"/>
+    /// <seealso cref="TimeCodeBaudRate"/>
     [XmlInclude(typeof(DigitalInputState))]
     [XmlInclude(typeof(DigitalOutputSet))]
     [XmlInclude(typeof(DigitalOutputClear))]
@@ -341,6 +343,7 @@ namespace Harp.Hobgoblin
     [XmlInclude(typeof(PulseTrainGP21))]
     [XmlInclude(typeof(PulseTrainGP22))]
     [XmlInclude(typeof(PulseEventEnable))]
+    [XmlInclude(typeof(TimeCodeBaudRate))]
     [Description("Filters register-specific messages reported by the Hobgoblin device.")]
     public class FilterRegister : FilterRegisterBuilder, INamedElement, ICustomTypeDescriptor
     {
@@ -377,6 +380,7 @@ namespace Harp.Hobgoblin
     /// <seealso cref="PulseTrainGP21"/>
     /// <seealso cref="PulseTrainGP22"/>
     /// <seealso cref="PulseEventEnable"/>
+    /// <seealso cref="TimeCodeBaudRate"/>
     [XmlInclude(typeof(DigitalInputState))]
     [XmlInclude(typeof(DigitalOutputSet))]
     [XmlInclude(typeof(DigitalOutputClear))]
@@ -392,6 +396,7 @@ namespace Harp.Hobgoblin
     [XmlInclude(typeof(PulseTrainGP21))]
     [XmlInclude(typeof(PulseTrainGP22))]
     [XmlInclude(typeof(PulseEventEnable))]
+    [XmlInclude(typeof(TimeCodeBaudRate))]
     [XmlInclude(typeof(TimestampedDigitalInputState))]
     [XmlInclude(typeof(TimestampedDigitalOutputSet))]
     [XmlInclude(typeof(TimestampedDigitalOutputClear))]
@@ -407,6 +412,7 @@ namespace Harp.Hobgoblin
     [XmlInclude(typeof(TimestampedPulseTrainGP21))]
     [XmlInclude(typeof(TimestampedPulseTrainGP22))]
     [XmlInclude(typeof(TimestampedPulseEventEnable))]
+    [XmlInclude(typeof(TimestampedTimeCodeBaudRate))]
     [Description("Filters and selects specific messages reported by the Hobgoblin device.")]
     public partial class Parse : ParseBuilder, INamedElement, ICustomTypeDescriptor
     {
@@ -445,6 +451,7 @@ namespace Harp.Hobgoblin
     /// <seealso cref="PulseTrainGP21"/>
     /// <seealso cref="PulseTrainGP22"/>
     /// <seealso cref="PulseEventEnable"/>
+    /// <seealso cref="TimeCodeBaudRate"/>
     [XmlInclude(typeof(DigitalInputState))]
     [XmlInclude(typeof(DigitalOutputSet))]
     [XmlInclude(typeof(DigitalOutputClear))]
@@ -460,6 +467,7 @@ namespace Harp.Hobgoblin
     [XmlInclude(typeof(PulseTrainGP21))]
     [XmlInclude(typeof(PulseTrainGP22))]
     [XmlInclude(typeof(PulseEventEnable))]
+    [XmlInclude(typeof(TimeCodeBaudRate))]
     [Description("Formats a sequence of values as specific Hobgoblin register messages.")]
     public partial class Format : FormatBuilder, INamedElement, ICustomTypeDescriptor
     {
@@ -2151,6 +2159,106 @@ namespace Harp.Hobgoblin
     }
 
     /// <summary>
+    /// Provides methods for manipulating TimeCodeBaudRate register messages. Specifies the baud rate of
+    /// the Harp time code output on GP10, from 100 to 10000. A value of zero turns the output off.
+    /// </summary>
+    [Description("Specifies the baud rate of the Harp time code output on GP10, from 100 to 10000. A value of zero turns the output off.")]
+    public partial class TimeCodeBaudRate
+    {
+        /// <summary>
+        /// Represents the address of the <see cref="TimeCodeBaudRate"/> register. This field is constant.
+        /// </summary>
+        public const int Address = 47;
+
+        /// <summary>
+        /// Represents the payload type of the <see cref="TimeCodeBaudRate"/> register. This field is constant.
+        /// </summary>
+        public const PayloadType RegisterType = PayloadType.U32;
+
+        /// <summary>
+        /// Represents the length of the <see cref="TimeCodeBaudRate"/> register. This field is constant.
+        /// </summary>
+        public const int RegisterLength = 1;
+
+        /// <summary>
+        /// Returns the payload of the specified <see cref="TimeCodeBaudRate"/> register message.
+        /// </summary>
+        /// <param name="message">A <see cref="HarpMessage"/> object representing the register message.</param>
+        /// <returns>A value representing the message payload.</returns>
+        public static uint GetPayload(HarpMessage message)
+        {
+            return message.GetPayloadUInt32();
+        }
+
+        /// <summary>
+        /// Returns the timestamped payload of the specified <see cref="TimeCodeBaudRate"/> register message.
+        /// </summary>
+        /// <param name="message">A <see cref="HarpMessage"/> object representing the register message.</param>
+        /// <returns>A value representing the timestamped message payload.</returns>
+        public static Timestamped<uint> GetTimestampedPayload(HarpMessage message)
+        {
+            return message.GetTimestampedPayloadUInt32();
+        }
+
+        /// <summary>
+        /// Returns a Harp message for the <see cref="TimeCodeBaudRate"/> register.
+        /// </summary>
+        /// <param name="messageType">The type of the Harp message.</param>
+        /// <param name="value">The payload of the message.</param>
+        /// <returns>
+        /// A <see cref="HarpMessage"/> object for the <see cref="TimeCodeBaudRate"/> register
+        /// with the specified message type and payload.
+        /// </returns>
+        public static HarpMessage FromPayload(MessageType messageType, uint value)
+        {
+            return HarpMessage.FromUInt32(Address, messageType, value);
+        }
+
+        /// <summary>
+        /// Returns a timestamped Harp message for the <see cref="TimeCodeBaudRate"/>
+        /// register.
+        /// </summary>
+        /// <param name="timestamp">The timestamp of the message, in seconds.</param>
+        /// <param name="messageType">The type of the Harp message.</param>
+        /// <param name="value">The payload of the message.</param>
+        /// <returns>
+        /// A <see cref="HarpMessage"/> object for the <see cref="TimeCodeBaudRate"/> register
+        /// with the specified message type, timestamp, and payload.
+        /// </returns>
+        public static HarpMessage FromPayload(double timestamp, MessageType messageType, uint value)
+        {
+            return HarpMessage.FromUInt32(Address, timestamp, messageType, value);
+        }
+    }
+
+    /// <summary>
+    /// Provides methods that return the timestamped payload of TimeCodeBaudRate register messages.
+    /// Specifies the baud rate of the Harp time code output on GP10, from 100 to 10000. A value of zero
+    /// turns the output off.
+    /// </summary>
+    /// <seealso cref="TimeCodeBaudRate"/>
+    [Description("Specifies the baud rate of the Harp time code output on GP10, from 100 to 10000. A value of zero turns the output off.")]
+    public partial class TimestampedTimeCodeBaudRate : ITimestampedRegister
+    {
+        Type ITimestampedRegister.RegisterType => typeof(TimeCodeBaudRate);
+
+        /// <summary>
+        /// Represents the address of the <see cref="TimeCodeBaudRate"/> register. This field is constant.
+        /// </summary>
+        public const int Address = TimeCodeBaudRate.Address;
+
+        /// <summary>
+        /// Returns the timestamped payload of the specified <see cref="TimeCodeBaudRate"/> register message.
+        /// </summary>
+        /// <param name="message">A <see cref="HarpMessage"/> object representing the register message.</param>
+        /// <returns>A value representing the timestamped message payload.</returns>
+        public static Timestamped<uint> GetPayload(HarpMessage message)
+        {
+            return TimeCodeBaudRate.GetTimestampedPayload(message);
+        }
+    }
+
+    /// <summary>
     /// Represents an operator that creates standard messages for the
     /// Hobgoblin device.
     /// </summary>
@@ -2169,6 +2277,7 @@ namespace Harp.Hobgoblin
     /// <seealso cref="CreatePulseTrainGP21Payload"/>
     /// <seealso cref="CreatePulseTrainGP22Payload"/>
     /// <seealso cref="CreatePulseEventEnablePayload"/>
+    /// <seealso cref="CreateTimeCodeBaudRatePayload"/>
     [XmlInclude(typeof(CreateDigitalInputStatePayload))]
     [XmlInclude(typeof(CreateDigitalOutputSetPayload))]
     [XmlInclude(typeof(CreateDigitalOutputClearPayload))]
@@ -2184,6 +2293,7 @@ namespace Harp.Hobgoblin
     [XmlInclude(typeof(CreatePulseTrainGP21Payload))]
     [XmlInclude(typeof(CreatePulseTrainGP22Payload))]
     [XmlInclude(typeof(CreatePulseEventEnablePayload))]
+    [XmlInclude(typeof(CreateTimeCodeBaudRatePayload))]
     [XmlInclude(typeof(CreateTimestampedDigitalInputStatePayload))]
     [XmlInclude(typeof(CreateTimestampedDigitalOutputSetPayload))]
     [XmlInclude(typeof(CreateTimestampedDigitalOutputClearPayload))]
@@ -2199,6 +2309,7 @@ namespace Harp.Hobgoblin
     [XmlInclude(typeof(CreateTimestampedPulseTrainGP21Payload))]
     [XmlInclude(typeof(CreateTimestampedPulseTrainGP22Payload))]
     [XmlInclude(typeof(CreateTimestampedPulseEventEnablePayload))]
+    [XmlInclude(typeof(CreateTimestampedTimeCodeBaudRatePayload))]
     [Description("Creates standard messages for the Hobgoblin device.")]
     public partial class CreateMessage : CreateMessageBuilder, INamedElement, ICustomTypeDescriptor
     {
@@ -3279,6 +3390,68 @@ namespace Harp.Hobgoblin
         public HarpMessage GetMessage(double timestamp, MessageType messageType)
         {
             return Harp.Hobgoblin.PulseEventEnable.FromPayload(timestamp, messageType, GetPayload());
+        }
+    }
+
+    /// <summary>
+    /// Represents an operator that creates TimeCodeBaudRate register messages. Specifies the baud rate
+    /// of the Harp time code output on GP10, from 100 to 10000. A value of zero turns the output off.
+    /// </summary>
+    [DisplayName("TimeCodeBaudRatePayload")]
+    [Description("Specifies the baud rate of the Harp time code output on GP10, from 100 to 10000. A value of zero turns the output off.")]
+    public partial class CreateTimeCodeBaudRatePayload : IRegisterPayload
+    {
+        Type IRegisterPayload.RegisterType => typeof(TimeCodeBaudRate);
+
+        /// <summary>
+        /// Gets or sets the value for the TimeCodeBaudRate register. Specifies the baud rate of the Harp
+        /// time code output on GP10, from 100 to 10000. A value of zero turns the output off.
+        /// </summary>
+        [Range(min: long.MinValue, max: 10000)]
+        [Editor(DesignTypes.NumericUpDownEditor, DesignTypes.UITypeEditor)]
+        [Description("Specifies the baud rate of the Harp time code output on GP10, from 100 to 10000. A value of zero turns the output off.")]
+        public uint TimeCodeBaudRate { get; set; } = 1000;
+
+        /// <summary>
+        /// Creates a message payload for the TimeCodeBaudRate register.
+        /// </summary>
+        /// <returns>The created message payload value.</returns>
+        public uint GetPayload()
+        {
+            return TimeCodeBaudRate;
+        }
+
+        /// <summary>
+        /// Creates a message for the TimeCodeBaudRate register.
+        /// </summary>
+        /// <param name="messageType">Specifies the type of the created message.</param>
+        /// <returns>A new message for the TimeCodeBaudRate register.</returns>
+        public HarpMessage GetMessage(MessageType messageType)
+        {
+            return Harp.Hobgoblin.TimeCodeBaudRate.FromPayload(messageType, GetPayload());
+        }
+    }
+
+    /// <summary>
+    /// Represents an operator that creates timestamped TimeCodeBaudRate register messages. Specifies
+    /// the baud rate of the Harp time code output on GP10, from 100 to 10000. A value of zero turns the
+    /// output off.
+    /// </summary>
+    [DisplayName("TimestampedTimeCodeBaudRatePayload")]
+    [Description("Specifies the baud rate of the Harp time code output on GP10, from 100 to 10000. A value of zero turns the output off.")]
+    public partial class CreateTimestampedTimeCodeBaudRatePayload : CreateTimeCodeBaudRatePayload, ITimestampedRegister
+    {
+        Type ITimestampedRegister.RegisterType => typeof(TimeCodeBaudRate);
+
+        /// <summary>
+        /// Creates a timestamped message for the TimeCodeBaudRate register.
+        /// </summary>
+        /// <param name="timestamp">The timestamp of the message, in seconds.</param>
+        /// <param name="messageType">Specifies the type of the created message.</param>
+        /// <returns>A new timestamped message for the TimeCodeBaudRate register.</returns>
+        public HarpMessage GetMessage(double timestamp, MessageType messageType)
+        {
+            return Harp.Hobgoblin.TimeCodeBaudRate.FromPayload(timestamp, messageType, GetPayload());
         }
     }
 

@@ -1,0 +1,43 @@
+[package]
+name = "hobgoblin"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[[bin]]
+name = "hobgoblin"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+default = ["rp2040"]
+alignment-marker = []
+rp2040 = ["harp-rp/rp2040", "rtic/thumbv6-backend", "dep:rp2040-boot2"]
+rp2350 = ["harp-rp/rp2350", "rtic/thumbv8main-backend"]
+
+[dependencies]
+harp-device = { git = "https://github.com/bruno-f-cruz/core.rust", rev = "1fa5136023dbeda9fbc67d3045b08014f457ac93" }
+harp-protocol = { git = "https://github.com/bruno-f-cruz/core.rust", rev = "1fa5136023dbeda9fbc67d3045b08014f457ac93" }
+
+[target.'cfg(target_os = "none")'.dependencies]
+harp-rp = { git = "https://github.com/bruno-f-cruz/core.rust", rev = "1fa5136023dbeda9fbc67d3045b08014f457ac93", default-features = false }
+cortex-m-rt = "0.7.5"
+cortex-m = "0.7.7"
+embedded-hal = "1"
+fugit = "0.3"
+static_cell = "=2.1.1"
+rp2040-boot2 = { version = "=0.3.0", optional = true }
+panic-halt = "1.0.0"
+rtic = "=2.2.0"
+portable-atomic = { version = "1", features = ["critical-section"] }
+
+[build-dependencies]
+sha1 = "0.10"
+
+[profile.release]
+codegen-units = 1
+lto = true

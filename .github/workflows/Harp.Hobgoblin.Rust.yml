@@ -1,0 +1,58 @@
+name: Hobgoblin Rust firmware
+
+on:
+  push:
+    branches: [main, feat/rust-firmware]
+    paths:
+      - .github/workflows/Harp.Hobgoblin.Rust.yml
+      - device.yml
+      - firmware/rust/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build marker firmware
+        working-directory: firmware/rust
+        run: |
+          rustup toolchain install stable --profile minimal --target thumbv6m-none-eabi,thumbv8m.main-none-eabihf
+          cargo +stable test --locked --lib
+          cargo +stable build --locked --release --target thumbv6m-none-eabi --features alignment-marker
+          cargo +stable build --locked --release --target thumbv8m.main-none-eabihf --no-default-features --features rp2350,alignment-marker
+
+      - name: Package UF2 images
+        working-directory: firmware/rust
+        run: |
+          archive="$RUNNER_TEMP/picotool.tgz"
+          curl -fsSL --retry 3 https://github.com/raspberrypi/pico-sdk-tools/releases/download/v2.3.1-0/picotool-2.3.1-x86_64-lin.tar.gz -o "$archive"
+          echo "878a1a1e7d8336b8be60300c7218f366d9790c0d3a211b181d6d172e80b1248e  $archive" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/picotool" images
+          tar xzf "$archive" -C "$RUNNER_TEMP/picotool"
+          tool=$(find "$RUNNER_TEMP/picotool" -type f -name picotool -print -quit)
+
+          pico=target/thumbv6m-none-eabi/release/hobgoblin
+          pico2=target/thumbv8m.main-none-eabihf/release/hobgoblin
+          readelf -SW "$pico" | grep -E '[.]boot2 +PROGBITS +10000000'
+          readelf -SW "$pico2" | grep -E '[.]start_block +PROGBITS +10000'
+          "$tool" uf2 convert "$pico" -t elf images/hobgoblin-pico-marker.uf2 --family rp2040
+          "$tool" uf2 convert "$pico2" -t elf images/hobgoblin-pico2-marker.uf2 --family rp2350-arm-s
+          cd images
+          sha256sum *.uf2 > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        if: vars.PUBLISH_RUST_UF2 == 'true'
+        with:
+          name: hobgoblin-alignment-marker
+          path: firmware/rust/images/
+          if-no-files-found: error
+          retention-days: 14
